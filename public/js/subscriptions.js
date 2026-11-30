@@ -32,6 +32,7 @@ function writeSubscriptions(list) {
         localStorage.setItem(SUBSCRIPTION_STORAGE_KEY, JSON.stringify(list));
     } catch (e) { /* 存储失败不影响当前会话 */ }
     renderSubscriptionsList();
+    updateSubscriptionExampleVisibility();
 }
 
 function upsertSubscription(url, name) {
@@ -300,8 +301,29 @@ async function syncSubscriptionNow(key) {
 }
 
 function removeSubscriptionWithToast(key) {
-    removeSubscription(key);
-    showToast('已移除订阅记录，已导入的源不受影响', 'info');
+    const entry = readSubscriptions().find(item => item.key === key);
+    const name = entry ? entry.name : '这个订阅';
+    if (typeof showConfirmDialog !== 'function') {
+        removeSubscription(key);
+        return;
+    }
+    showConfirmDialog({
+        title: '删除订阅',
+        message: `确定删除订阅「${name}」？已经导入的源不会被删除。`,
+        confirmText: '删除'
+    }).then(ok => {
+        if (!ok) return;
+        removeSubscription(key);
+        showToast('已移除订阅记录，已导入的源不受影响', 'info');
+    });
+}
+
+// 示例订阅一旦导入，就把示例那一行收起来；删除订阅后它自然又会出现
+function updateSubscriptionExampleVisibility() {
+    const example = document.getElementById('subscriptionExample');
+    if (!example) return;
+    const imported = readSubscriptions().some(item => item.url === RECOMMENDED_SUBSCRIPTION.url);
+    example.classList.toggle('hidden', imported);
 }
 
 function exportSourceListFromSettings() {
@@ -356,6 +378,7 @@ function initSubscriptions() {
     if (subscriptionState.inited) return;
     subscriptionState.inited = true;
     renderSubscriptionsList();
+    updateSubscriptionExampleVisibility();
     setupSubscriptionEvents();
     scheduleSubscriptionSync();
 }

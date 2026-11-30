@@ -491,11 +491,10 @@ button {
 
 .banner-bg {
     position: absolute;
-    inset: -20px;
+    inset: 0;
     background-size: cover;
-    background-position: center;
-    filter: blur(30px) brightness(.42) saturate(1.15);
-    transform: scale(1.12);
+    background-position: center 28%;
+    filter: brightness(.62) saturate(1.05);
 }
 
 .banner-slide::after {

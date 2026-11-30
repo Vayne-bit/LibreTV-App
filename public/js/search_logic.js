@@ -99,13 +99,21 @@ function markSourceFailed(sourceCode, sourceName, reason) {
 
 function appendSearchResults(sourceCode, sourceName, items) {
     if (!items.length) return;
+    // 采集站搜不到时经常塞一堆热门/不相关的片子（足球赛、综艺之类），这里只留标题里
+    // 真正包含关键词的结果，否则用户搜「可能的爱」会看到一整屏无关内容。
+    const queryKey = normalizeVodTitle(searchState.query);
+    // 用「以关键词开头」而不是 includes：「不可能的爱」里也含「可能的爱」，但它是另一部片
+    const relevant = queryKey
+        ? items.filter(item => normalizeVodTitle(item.vod_name).startsWith(queryKey))
+        : items;
+    if (!relevant.length) return;
     let source = searchState.sources.find(s => s.code === sourceCode);
     if (!source) {
         source = { code: sourceCode, name: sourceName, count: 0 };
         searchState.sources.push(source);
     }
-    source.count += items.length;
-    searchState.results.push(...items);
+    source.count += relevant.length;
+    searchState.results.push(...relevant);
     renderSearchResults();
 }
 

@@ -359,10 +359,16 @@ function addCustomApi() {
 }
 
 // 移除自定义API
-function removeCustomApi(index) {
+async function removeCustomApi(index) {
     if (index < 0 || index >= customAPIs.length) return; // customAPIs from app_globals.js
-    
+
     const apiName = customAPIs[index].name;
+    // 删源是个不可撤销的动作，先二次确认；删订阅记录不影响已导入的源
+    const confirmed = typeof showConfirmDialog === 'function'
+        ? await showConfirmDialog({ title: '删除自定义源', message: `确定删除「${apiName}」？`, confirmText: '删除' })
+        : true;
+    if (!confirmed) return;
+
     customAPIs.splice(index, 1); // customAPIs from app_globals.js
     const customApiId = 'custom_' + index;
     selectedAPIs = selectedAPIs.filter(id => id !== customApiId); // selectedAPIs from app_globals.js

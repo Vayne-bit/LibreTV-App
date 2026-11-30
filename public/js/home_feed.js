@@ -355,10 +355,12 @@ async function loadBanner() {
     banner.innerHTML = `
         <div class="banner-track">
             ${items.map(item => {
-                const cover = posterSrc(item.cover, 'm');
+                // l 尺寸偶尔没有，铺两层：l 加载失败时还能退到 m，不至于只剩一层灰
+                const coverL = posterSrc(item.cover, 'l');
+                const coverM = posterSrc(item.cover, 'm');
                 const rate = item.rate && item.rate !== '0' ? item.rate : '';
                 return `<button type="button" class="banner-slide" data-card="douban" data-title="${escapeHtml(item.title)}">
-                    <div class="banner-bg" style="background-image:url('${escapeHtml(cover)}')"></div>
+                    <div class="banner-bg" style="background-image:url('${escapeHtml(coverL)}'),url('${escapeHtml(coverM)}')"></div>
                     <div class="banner-poster">${posterImgHtml(item.cover, item.title, '', 'm')}</div>
                     <div class="banner-info">
                         <span class="banner-tag">热门${item.kind}</span>
