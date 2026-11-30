@@ -359,9 +359,9 @@ async function loadBanner() {
                 const coverL = posterSrc(item.cover, 'l');
                 const coverM = posterSrc(item.cover, 'm');
                 const rate = item.rate && item.rate !== '0' ? item.rate : '';
-                return `<button type="button" class="banner-slide" data-card="douban" data-title="${escapeHtml(item.title)}">
-                    <div class="banner-bg" style="background-image:url('${escapeHtml(coverL)}'),url('${escapeHtml(coverM)}')"></div>
-                    <div class="banner-poster">${posterImgHtml(item.cover, item.title, '', 'm')}</div>
+                const art = `url('${escapeHtml(coverL)}'),url('${escapeHtml(coverM)}')`;
+                return `<button type="button" class="banner-slide" data-card="douban" data-title="${escapeHtml(item.title)}" style="--banner-art: ${art}">
+                    <div class="banner-bg"></div>
                     <div class="banner-info">
                         <span class="banner-tag">热门${item.kind}</span>
                         <div class="banner-title">${escapeHtml(item.title)}</div>
@@ -374,6 +374,12 @@ async function loadBanner() {
                 </button>`;
             }).join('')}
         </div>
+        <button type="button" class="banner-nav prev" aria-label="上一张">
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>
+        </button>
+        <button type="button" class="banner-nav next" aria-label="下一张">
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
+        </button>
         <div class="banner-dots">${items.map((_, i) => `<i class="${i === 0 ? 'active' : ''}"></i>`).join('')}</div>`;
     banner.classList.remove('hidden');
 
@@ -385,6 +391,16 @@ async function loadBanner() {
     }, { passive: true });
     ['pointerdown', 'mouseenter', 'touchstart'].forEach(type => track.addEventListener(type, stopBannerTimer, { passive: true }));
     ['mouseleave', 'touchend'].forEach(type => track.addEventListener(type, startBannerTimer, { passive: true }));
+    const goTo = step => {
+        const count = track.children.length;
+        const index = Math.round(track.scrollLeft / Math.max(track.clientWidth, 1));
+        const next = (index + step + count) % count;
+        stopBannerTimer();
+        track.scrollTo({ left: next * track.clientWidth, behavior: 'smooth' });
+        startBannerTimer();
+    };
+    banner.querySelector('.banner-nav.prev')?.addEventListener('click', () => goTo(-1));
+    banner.querySelector('.banner-nav.next')?.addEventListener('click', () => goTo(1));
     startBannerTimer();
 }
 
@@ -396,7 +412,7 @@ function startBannerTimer() {
         const count = track.children.length;
         const index = Math.round(track.scrollLeft / Math.max(track.clientWidth, 1));
         track.scrollTo({ left: ((index + 1) % count) * track.clientWidth, behavior: 'smooth' });
-    }, 5000);
+    }, 4000);
 }
 
 function stopBannerTimer() {

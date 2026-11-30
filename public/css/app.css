@@ -485,42 +485,74 @@ button {
     overflow: hidden;
     scroll-snap-align: start;
     border-radius: 0;
-    background: var(--surface);
+    background: #050506;
     text-align: left;
+}
+
+/* 背景两层：先铺一层模糊的 cover 当氛围，再把整张海报 contain 贴右边，避免宽幅裁掉大半 */
+.banner-slide::before {
+    content: '';
+    position: absolute;
+    inset: -40px;
+    z-index: 0;
+    background-image: var(--banner-art, none);
+    background-size: cover;
+    background-position: center;
+    filter: blur(26px) brightness(.34) saturate(1.1);
+    transform: scale(1.04);
 }
 
 .banner-bg {
     position: absolute;
     inset: 0;
-    background-size: cover;
-    background-position: center 28%;
-    filter: brightness(.62) saturate(1.05);
+    z-index: 0;
+    background-image: var(--banner-art, none);
+    background-size: contain;
+    background-position: right center;
+    background-repeat: no-repeat;
+    filter: brightness(.9);
 }
 
 .banner-slide::after {
     content: '';
     position: absolute;
     inset: 0;
-    background: linear-gradient(to top, rgba(0, 0, 0, .9) 0%, rgba(0, 0, 0, .38) 46%, transparent 76%);
-}
-
-.banner-poster {
-    position: relative;
     z-index: 1;
-    flex-shrink: 0;
-    height: 96px;
-    aspect-ratio: 2 / 3;
-    overflow: hidden;
-    border-radius: 6px;
-    box-shadow: 0 10px 26px rgba(0, 0, 0, .55);
+    background: linear-gradient(90deg, rgba(0, 0, 0, .94) 0%, rgba(0, 0, 0, .72) 34%, rgba(0, 0, 0, .28) 62%, transparent 84%);
 }
-
-.banner-poster img { width: 100%; height: 100%; object-fit: cover; }
 
 .banner-info {
     position: relative;
-    z-index: 1;
+    z-index: 2;
     min-width: 0;
+    max-width: min(58%, 640px);
+}
+
+.banner-nav {
+    position: absolute;
+    top: 50%;
+    z-index: 3;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    color: #fff;
+    background: rgba(0, 0, 0, .42);
+    transform: translateY(-50%);
+    opacity: .72;
+    transition: opacity .15s, background-color .15s;
+}
+
+.banner-nav:hover { opacity: 1; background: rgba(0, 0, 0, .64); }
+.banner-nav.prev { left: 10px; }
+.banner-nav.next { right: 10px; }
+
+.banner-nav:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+@media (max-width: 520px) {
+    .banner-nav { width: 38px; height: 38px; opacity: .6; }
+    .banner-info { max-width: 64%; }
 }
 
 .banner-tag {
