@@ -29,12 +29,16 @@ async function fetchSearchList(url) {
             timeout_secs: Math.floor(AGGREGATED_SEARCH_CONFIG.timeout / 1000) || 8
         }
     });
-    if (!(response.status >= 200 && response.status < 300)) return { list: [], pagecount: 0 };
+    if (!(response.status >= 200 && response.status < 300)) {
+        return { list: [], pagecount: 0, error: `HTTP ${response.status}` };
+    }
     try {
         const data = JSON.parse(response.body);
-        return { list: Array.isArray(data && data.list) ? data.list : [], pagecount: (data && data.pagecount) || 1 };
+        if (!data || !Array.isArray(data.list)) return { list: [], pagecount: 0, error: '返回内容不是采集接口格式' };
+        return { list: data.list, pagecount: data.pagecount || 1 };
     } catch (e) {
-        return { list: [], pagecount: 0 };
+        // 采集站挂了常见表现：301 到首页、返回 HTML 拦截页、返回空
+        return { list: [], pagecount: 0, error: '返回的不是 JSON' };
     }
 }
 
@@ -50,6 +54,10 @@ async function searchSingleSource(apiId, query, token) {
     try {
         const first = await fetchSearchList(api.base + API_CONFIG.search.path + encodeURIComponent(query));
         if (token !== searchState.token) return;
+        if (first.error) {
+            markSourceFailed(apiId, api.name, first.error);
+            return;
+        }
         appendSearchResults(apiId, api.name, filterSearchItems(first.list.map(tag)));
 
         const extraPages = Math.min(first.pagecount, API_CONFIG.search.maxPages) - 1;
@@ -64,8 +72,22 @@ async function searchSingleSource(apiId, query, token) {
             appendSearchResults(apiId, api.name, filterSearchItems(pages.flatMap(page => page.list.map(tag))));
         }
     } catch (error) {
-        console.warn(`API ${apiId} 搜索失败:`, error && error.message ? error.message : error);
+        if (token !== searchState.token) return;
+        const message = error && error.message ? error.message : String(error);
+        markSourceFailed(apiId, api.name, /timeout|超时/i.test(message) ? '超时' : message);
+        console.warn(`API ${apiId} 搜索失败:`, message);
     }
+}
+
+// 记录失败源：chips 上标出来，状态行说明原因，不再静默空结果
+function markSourceFailed(sourceCode, sourceName, reason) {
+    let source = searchState.sources.find(s => s.code === sourceCode);
+    if (!source) {
+        source = { code: sourceCode, name: sourceName, count: 0 };
+        searchState.sources.push(source);
+    }
+    source.failed = true;
+    source.reason = reason;
 }
 
 function appendSearchResults(sourceCode, sourceName, items) {
@@ -125,12 +147,21 @@ function renderSearchResults() {
 
     const groupCount = groupSearchResults(searchState.results).length;
     if (count) count.textContent = groupCount;
-    if (status) status.textContent = searchState.pending > 0 ? `正在搜索，还剩 ${searchState.pending} 个源…` : '';
+    if (status) {
+        const failed = searchState.sources.filter(s => s.failed);
+        if (searchState.pending > 0) {
+            status.textContent = `正在搜索，还剩 ${searchState.pending} 个源…`;
+        } else if (failed.length) {
+            status.textContent = `${failed.length} 个源失败：` + failed.map(s => `${s.name}（${s.reason || '未知原因'}）`).join('、');
+        } else {
+            status.textContent = '';
+        }
+    }
 
     if (chips) {
         const all = `<button type="button" class="chip ${searchState.activeSource === 'all' ? 'active' : ''}" data-source="all">全部 ${groupCount}</button>`;
         chips.innerHTML = all + searchState.sources.map(s =>
-            `<button type="button" class="chip ${searchState.activeSource === s.code ? 'active' : ''}" data-source="${escapeHtml(s.code)}">${escapeHtml(s.name)} ${s.count}</button>`
+            `<button type="button" class="chip ${searchState.activeSource === s.code ? 'active' : ''}${s.failed ? ' chip-failed' : ''}" data-source="${escapeHtml(s.code)}" title="${s.failed ? escapeHtml('该源本次搜索失败：' + (s.reason || '未知原因')) : ''}">${escapeHtml(s.name)} ${s.failed ? '失效' : s.count}</button>`
         ).join('');
         chips.classList.toggle('hidden', searchState.sources.length === 0);
     }
@@ -140,13 +171,23 @@ function renderSearchResults() {
         : searchState.results.filter(item => item.source_code === searchState.activeSource);
 
     if (visible.length === 0) {
-        resultsDiv.innerHTML = searchState.pending > 0
-            ? skeletonCardsHtml(12)
-            : `<div class="empty-state">
+        const failed = searchState.sources.filter(s => s.failed);
+        if (searchState.pending > 0) {
+            resultsDiv.innerHTML = skeletonCardsHtml(12);
+        } else if (failed.length && failed.length === searchState.sources.length) {
+            // 全部源都失败时不能说「没有找到」，那会让用户以为片源不存在
+            resultsDiv.innerHTML = `<div class="empty-state">
+                    <p>所有数据源都没有返回结果</p>
+                    <span>${escapeHtml(failed.map(s => `${s.name}：${s.reason || '未知原因'}`).join('；'))}</span>
+                    <span>源站可能换了域名或临时不可用，可在设置里换一批源</span>
+               </div>`;
+        } else {
+            resultsDiv.innerHTML = `<div class="empty-state">
                     <svg viewBox="0 0 24 24" width="48" height="48" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5" stroke-linecap="round"/></svg>
                     <p>没有找到「${escapeHtml(searchState.query)}」相关的结果</p>
                     <span>换个关键词，或在设置里多勾选几个数据源试试</span>
                </div>`;
+        }
         return;
     }
 

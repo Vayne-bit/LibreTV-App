@@ -163,7 +163,9 @@ function restoreSearchCache(query) {
         const cache = JSON.parse(sessionStorage.getItem('searchCache') || 'null');
         if (!cache || cache.query !== query || !Array.isArray(cache.results)) return false;
         searchState.token++;
-        Object.assign(searchState, { query, results: cache.results, sources: cache.sources || [], pending: 0, activeSource: 'all' });
+        // 缓存里恢复的源状态是上一次的，失败标记不能带过来（否则会提示「源失败」但其实没重新搜）
+        const sources = (cache.sources || []).map(s => ({ code: s.code, name: s.name, count: s.count || 0 }));
+        Object.assign(searchState, { query, results: cache.results, sources, pending: 0, activeSource: 'all' });
         document.getElementById('resultsArea')?.classList.remove('hidden');
         document.getElementById('searchIdle')?.classList.add('hidden');
         renderSearchResults();

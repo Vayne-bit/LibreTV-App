@@ -1,0 +1,333 @@
+// 数据源订阅：拉取订阅链接、合并进自定义源、按周期自动刷新
+// 依赖 subscriptions_core.js 的解析与条目工具，依赖 api_management.js 的 customAPIs 渲染
+
+const SUBSCRIPTION_SYNC_TIMEOUT_SECS = 20;
+const SUBSCRIPTION_SYNC_MAX_PER_RUN = 5;
+const SUBSCRIPTION_SYNC_CONCURRENCY = 2;
+const SUBSCRIPTION_SYNC_START_DELAY_MS = 8000;
+const SUBSCRIPTION_SYNC_TICK_MS = 10 * 60 * 1000;
+
+const subscriptionState = {
+    syncing: false,
+    timer: null,
+    inited: false
+};
+
+function readSubscriptions() {
+    try {
+        return subscriptionNormalizeList(JSON.parse(localStorage.getItem(SUBSCRIPTION_STORAGE_KEY) || '[]'));
+    } catch (e) {
+        return [];
+    }
+}
+
+function writeSubscriptions(list) {
+    try {
+        localStorage.setItem(SUBSCRIPTION_STORAGE_KEY, JSON.stringify(list));
+    } catch (e) { /* 存储失败不影响当前会话 */ }
+    renderSubscriptionsList();
+}
+
+function upsertSubscription(url, name) {
+    const trimmed = subscriptionTrimSlash(url);
+    if (!subscriptionIsValidUrl(trimmed)) return '';
+    const key = `sub_${subscriptionStableKey(trimmed)}`;
+    const list = readSubscriptions();
+    if (list.some(item => item.key === key)) return key;
+    list.push({
+        key,
+        url: trimmed,
+        name: name || subscriptionHostname(trimmed),
+        refreshDays: 0,
+        lastSyncedAt: 0,
+        failStreak: 0,
+        paused: false,
+        addedAt: Date.now()
+    });
+    writeSubscriptions(list);
+    return key;
+}
+
+function updateSubscription(key, patch) {
+    const list = readSubscriptions();
+    const entry = list.find(item => item.key === key);
+    if (!entry) return;
+    if (patch.name !== undefined) entry.name = patch.name;
+    if (patch.refreshDays !== undefined) {
+        entry.refreshDays = Math.max(0, Math.min(SUBSCRIPTION_MAX_REFRESH_DAYS, Math.round(Number(patch.refreshDays) || 0)));
+        // 用户主动改周期视为「我还在意它」，解除暂停
+        entry.paused = false;
+    }
+    writeSubscriptions(list);
+}
+
+function removeSubscription(key) {
+    writeSubscriptions(readSubscriptions().filter(item => item.key !== key));
+}
+
+function recordSubscriptionSync(key, ok, reason) {
+    const list = readSubscriptions();
+    const entry = list.find(item => item.key === key);
+    if (!entry) return;
+    if (ok) {
+        entry.lastSyncedAt = Date.now();
+        entry.failStreak = 0;
+        entry.paused = false;
+        entry.lastError = '';
+        entry.lastErrorAt = 0;
+    } else {
+        entry.failStreak = (entry.failStreak || 0) + 1;
+        entry.paused = entry.failStreak >= SUBSCRIPTION_FAIL_THRESHOLD;
+        // 记下原因，设置页和诊断信息里都能看到，用户反馈时不用只描述「同步失败」
+        entry.lastError = String(reason || '未知错误').slice(0, 160);
+        entry.lastErrorAt = Date.now();
+        console.warn(`[订阅] 同步失败 ${entry.url}：${entry.lastError}（连续 ${entry.failStreak} 次）`);
+    }
+    writeSubscriptions(list);
+}
+
+// 拉取订阅文本
+async function fetchSubscriptionText(url) {
+    let response;
+    try {
+        response = await tauriInvoke('make_http_request', {
+            options: {
+                url,
+                method: 'GET',
+                headers: { 'User-Agent': 'Mozilla/5.0', 'Accept': 'application/json, text/plain, */*' },
+                timeout_secs: SUBSCRIPTION_SYNC_TIMEOUT_SECS
+            }
+        });
+    } catch (e) {
+        // 超时、DNS、TLS、被墙都走到这里，原始错误信息要留着给用户反馈用
+        const message = e && e.message ? e.message : String(e);
+        throw new Error(/timeout|timed out|超时/i.test(message) ? `请求超时（${SUBSCRIPTION_SYNC_TIMEOUT_SECS} 秒）` : message);
+    }
+    if (!(response && response.status >= 200 && response.status < 300)) {
+        throw new Error(`HTTP ${response ? response.status : '无响应'}`);
+    }
+    const body = response.body || '';
+    if (!body.trim()) throw new Error('订阅内容为空');
+    return body;
+}
+
+// 把解析结果合并进自定义源：按归一化地址去重，只追加不删除不重排
+// （custom_N 是数组下标，删或重排会让已有勾选指向别的源）
+function mergeSubscriptionSources(parsedSources) {
+    const added = subscriptionDiffSources(customAPIs.map(item => item.url), parsedSources);
+    added.forEach(source => {
+        customAPIs.push({ name: source.name, url: source.url, detail: source.detail || '', isAdult: !!source.isAdult });
+        selectedAPIs.push('custom_' + (customAPIs.length - 1));
+    });
+    if (added.length > 0) {
+        localStorage.setItem('customAPIs', JSON.stringify(customAPIs));
+        localStorage.setItem('selectedAPIs', JSON.stringify(selectedAPIs));
+        if (typeof renderCustomAPIsList === 'function') renderCustomAPIsList();
+        if (typeof updateSelectedApiCount === 'function') updateSelectedApiCount();
+        if (typeof checkAdultAPIsSelected === 'function') checkAdultAPIsSelected();
+    }
+    return added.length;
+}
+
+// 导入一份订阅文本；fromUrl 为空表示用户手动粘贴的 JSON（不记入订阅列表）
+function applySubscriptionText(text, fromUrl) {
+    const parsed = subscriptionParse(text, fromUrl);
+    const added = mergeSubscriptionSources(parsed.sources);
+    if (fromUrl) {
+        const key = upsertSubscription(fromUrl, parsed.name);
+        if (key) recordSubscriptionSync(key, true);
+    }
+    const skipped = subscriptionSkipSummary(parsed.stats);
+    const suffix = skipped ? `，跳过 ${skipped}` : '';
+    if (added === 0) {
+        showToast(`没有新增源${suffix}：内容与现有列表一致`, 'info');
+    } else {
+        showToast(`已导入 ${added} 个源${suffix}`, 'success');
+    }
+    return added;
+}
+
+async function syncSubscription(key) {
+    const entry = readSubscriptions().find(item => item.key === key);
+    if (!entry) return false;
+    try {
+        const text = await fetchSubscriptionText(entry.url);
+        const parsed = subscriptionParse(text, entry.url);
+        mergeSubscriptionSources(parsed.sources);
+        recordSubscriptionSync(key, true);
+        if (parsed.name && parsed.name !== entry.name) updateSubscription(key, { name: parsed.name });
+        return true;
+    } catch (e) {
+        recordSubscriptionSync(key, false, e && e.message ? e.message : '未知错误');
+        return false;
+    }
+}
+
+// 跑一轮到期订阅：单轮上限 5 个、并发 2
+async function syncDueSubscriptions() {
+    if (subscriptionState.syncing) return { synced: 0, failed: 0, skipped: true };
+    if (document.hidden) return { synced: 0, failed: 0, skipped: true };
+    if (navigator.onLine === false) return { synced: 0, failed: 0, skipped: true };
+    const now = Date.now();
+    const due = readSubscriptions().filter(item => subscriptionIsDue(item, now)).slice(0, SUBSCRIPTION_SYNC_MAX_PER_RUN);
+    if (due.length === 0) return { synced: 0, failed: 0, skipped: false };
+
+    subscriptionState.syncing = true;
+    let cursor = 0;
+    let synced = 0;
+    let failed = 0;
+    try {
+        const workers = Array.from({ length: Math.min(SUBSCRIPTION_SYNC_CONCURRENCY, due.length) }, async () => {
+            while (cursor < due.length) {
+                const entry = due[cursor];
+                cursor += 1;
+                if (await syncSubscription(entry.key)) synced += 1;
+                else failed += 1;
+            }
+        });
+        await Promise.all(workers);
+    } finally {
+        subscriptionState.syncing = false;
+    }
+    return { synced, failed, skipped: false };
+}
+
+function scheduleSubscriptionSync() {
+    setTimeout(() => {
+        syncDueSubscriptions().catch(() => { /* 订阅刷新失败静默，设置页能看到失败次数 */ });
+    }, SUBSCRIPTION_SYNC_START_DELAY_MS);
+    if (subscriptionState.timer) clearInterval(subscriptionState.timer);
+    subscriptionState.timer = setInterval(() => {
+        syncDueSubscriptions().catch(() => { /* 同上 */ });
+    }, SUBSCRIPTION_SYNC_TICK_MS);
+}
+
+// --- 设置页 UI ---
+
+function subscriptionTimeAgo(ts) {
+    if (!ts) return '从未同步';
+    const minutes = Math.max(1, Math.round((Date.now() - ts) / 60000));
+    if (minutes < 60) return `${minutes} 分钟前`;
+    const hours = Math.round(minutes / 60);
+    if (hours < 24) return `${hours} 小时前`;
+    return `${Math.round(hours / 24)} 天前`;
+}
+
+function renderSubscriptionsList() {
+    const container = document.getElementById('subscriptionsList');
+    if (!container) return;
+    const list = readSubscriptions();
+    if (list.length === 0) {
+        container.innerHTML = '<p class="text-xs text-gray-500 text-center my-2">还没有订阅</p>';
+        return;
+    }
+    container.innerHTML = list.map(entry => {
+        const pausedTag = entry.paused ? '<span class="subscription-paused">已暂停</span>' : '';
+        const failText = entry.failStreak > 0 ? ` · 连续失败 ${entry.failStreak} 次` : '';
+        const optionList = SUBSCRIPTION_REFRESH_OPTIONS.map(days =>
+            `<option value="${days}"${days === entry.refreshDays ? ' selected' : ''}>${escapeHtml(subscriptionRefreshLabel(days))}</option>`
+        ).join('');
+        // 失败原因直接摊在列表里，用户反馈时能复制，不用靠「同步失败」四个字猜
+        const errorLine = entry.lastError
+            ? `<div class="subscription-error">最近失败：${escapeHtml(entry.lastError)}</div>`
+            : '';
+        return `
+            <div class="subscription-item">
+                <div class="subscription-info">
+                    <div class="subscription-name">${escapeHtml(entry.name)}${pausedTag}</div>
+                    <div class="subscription-url">${escapeHtml(entry.url)}</div>
+                    <div class="subscription-meta">上次同步：${escapeHtml(subscriptionTimeAgo(entry.lastSyncedAt))}${escapeHtml(failText)}</div>
+                    ${errorLine}
+                </div>
+                <div class="subscription-actions">
+                    <select onchange="updateSubscription('${escapeHtml(entry.key)}', {refreshDays: this.value})" aria-label="刷新周期">${optionList}</select>
+                    <button type="button" class="btn-secondary" data-sync-key="${escapeHtml(entry.key)}">立即同步</button>
+                    <button type="button" class="btn-danger btn-secondary" data-remove-key="${escapeHtml(entry.key)}">删除</button>
+                </div>
+            </div>
+        `;
+    }).join('');
+}
+
+async function importSubscriptionFromUrl() {
+    const input = document.getElementById('subscriptionUrlInput');
+    const url = input ? input.value.trim() : '';
+    if (!/^https?:\/\//i.test(url)) {
+        showToast('请填写订阅地址（http:// 或 https:// 开头）', 'warning');
+        return;
+    }
+    try {
+        const text = await fetchSubscriptionText(url);
+        applySubscriptionText(text, url);
+        if (input) input.value = '';
+    } catch (e) {
+        showToast(`订阅导入失败：${e && e.message ? e.message : '未知错误'}`, 'error');
+    }
+}
+
+async function syncSubscriptionNow(key) {
+    const ok = await syncSubscription(key);
+    const entry = readSubscriptions().find(item => item.key === key);
+    if (ok) showToast(`已同步 ${entry ? entry.name : '订阅'}`, 'success');
+    else if (entry && entry.paused) showToast('同步失败，已连续失败 3 次，自动暂停', 'error');
+    else showToast('同步失败，可稍后重试', 'error');
+}
+
+function removeSubscriptionWithToast(key) {
+    removeSubscription(key);
+    showToast('已移除订阅记录，已导入的源不受影响', 'info');
+}
+
+function exportSourceListFromSettings() {
+    const content = subscriptionExport(customAPIs, 'LibreTV 源列表');
+    const done = () => showToast('源列表已复制到剪贴板', 'success');
+    const fallback = () => {
+        try {
+            const blob = new Blob([content], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = 'libretv-sources.json';
+            link.click();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+            showToast('源列表已下载', 'success');
+        } catch (e) {
+            showToast('导出失败：无法写入文件', 'error');
+        }
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(content).then(done).catch(fallback);
+    } else {
+        fallback();
+    }
+}
+
+function setupSubscriptionEvents() {
+    const importBtn = document.getElementById('subscriptionImportBtn');
+    if (importBtn) importBtn.addEventListener('click', () => importSubscriptionFromUrl());
+    const urlInput = document.getElementById('subscriptionUrlInput');
+    if (urlInput) {
+        urlInput.addEventListener('keydown', event => {
+            if (event.key === 'Enter') importSubscriptionFromUrl();
+        });
+    }
+    const container = document.getElementById('subscriptionsList');
+    if (!container) return;
+    container.addEventListener('click', event => {
+        const syncBtn = event.target.closest('[data-sync-key]');
+        if (syncBtn) {
+            syncSubscriptionNow(syncBtn.dataset.syncKey);
+            return;
+        }
+        const removeBtn = event.target.closest('[data-remove-key]');
+        if (removeBtn) removeSubscriptionWithToast(removeBtn.dataset.removeKey);
+    });
+}
+
+function initSubscriptions() {
+    if (subscriptionState.inited) return;
+    subscriptionState.inited = true;
+    renderSubscriptionsList();
+    setupSubscriptionEvents();
+    scheduleSubscriptionSync();
+}

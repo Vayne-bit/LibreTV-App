@@ -424,7 +424,41 @@ async function collectDiagnostics() {
         rows.push('');
         rows.push(...downloads);
     }
+    const subscriptionRows = diagnosticsSubscriptionRows();
+    if (subscriptionRows.length) {
+        rows.push('');
+        rows.push(...subscriptionRows);
+    }
     return rows.join('\n');
+}
+
+// 订阅状态与最近一次失败原因：用户反馈「订阅同步失败」时，这段能直接定位是 HTTP、超时还是格式问题
+function diagnosticsSubscriptionRows() {
+    if (typeof readSubscriptions !== 'function') return [];
+    const list = diagnosticsSafe(() => readSubscriptions(), []);
+    if (!Array.isArray(list)) return [];
+    const rows = ['【数据源订阅】'];
+    const customCount = (() => {
+        try {
+            return JSON.parse(localStorage.getItem('customAPIs') || '[]').length;
+        } catch (e) {
+            return '读取失败';
+        }
+    })();
+    rows.push(`  自定义源：${customCount} 个`);
+    if (list.length === 0) {
+        rows.push('  未添加订阅');
+        return rows;
+    }
+    list.slice(0, 10).forEach(entry => {
+        const mode = entry.paused ? '已暂停' : (entry.refreshDays > 0 ? `每 ${entry.refreshDays} 天` : '仅手动');
+        rows.push(`  ${entry.name || '未命名'}（${mode}）`);
+        rows.push(`    ${entry.url}`);
+        rows.push(`    上次同步：${entry.lastSyncedAt ? new Date(entry.lastSyncedAt).toLocaleString('zh-CN', { hour12: false }) : '从未'}；连续失败 ${entry.failStreak || 0} 次`);
+        if (entry.lastError) rows.push(`    最近错误：${entry.lastError}`);
+    });
+    if (list.length > 10) rows.push(`  …还有 ${list.length - 10} 条订阅`);
+    return rows;
 }
 
 function diagnosticsSafeAsync(fn, fallback) {

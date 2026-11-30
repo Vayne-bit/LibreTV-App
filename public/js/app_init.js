@@ -31,6 +31,7 @@ function initializeApp() {
 
     initAppShell();
     if (typeof scheduleSourceHealthCheck === 'function') scheduleSourceHealthCheck();
+    if (typeof initSubscriptions === 'function') initSubscriptions();
     // 补全历史的作品标识，并尝试与云端同步一次
     if (typeof bootstrapSync === 'function') {
         bootstrapSync().catch(() => { /* 同步失败不影响本地使用 */ });

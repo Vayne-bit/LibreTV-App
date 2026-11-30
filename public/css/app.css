@@ -161,6 +161,8 @@ button {
 
 .chip:hover { color: var(--text); }
 .chip.active { color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+/* 本次搜索失败的源：仍然可点（看它的历史结果），但要一眼看出是源的问题不是没片 */
+.chip.chip-failed:not(.active) { color: var(--text-faint); text-decoration: line-through; }
 
 /* Small switch used on the watch page */
 .switch {
@@ -1256,6 +1258,107 @@ button {
 }
 
 .settings-buttons button { width: 100%; }
+
+/* --- 数据源订阅 --- */
+
+.settings-hint.inline {
+    margin-top: 0;
+    font-size: 11px;
+}
+
+.subscription-input-row {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 10px;
+}
+
+.subscription-input-row input {
+    flex: 1;
+    min-width: 0;
+    height: 34px;
+    padding: 0 10px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+    font-size: 13px;
+}
+
+.subscription-item {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 0;
+    border-top: 1px solid var(--border);
+}
+
+.subscription-item:first-child { border-top: 0; padding-top: 0; }
+
+.subscription-info { flex: 1; min-width: 0; }
+
+.subscription-name {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text);
+}
+
+.subscription-url,
+.subscription-meta {
+    font-size: 11px;
+    color: var(--text-faint);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.subscription-error {
+    margin-top: 2px;
+    font-size: 11px;
+    color: #f0a0a0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.subscription-paused {
+    margin-left: 6px;
+    padding: 1px 6px;
+    border-radius: 8px;
+    background: var(--surface-2);
+    color: var(--text-muted);
+    font-size: 10px;
+    font-weight: 500;
+}
+
+.subscription-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+}
+
+.subscription-actions select {
+    height: 30px;
+    padding: 0 6px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text);
+    font-size: 12px;
+}
+
+.subscription-actions button {
+    height: 30px;
+    padding: 0 10px;
+    font-size: 12px;
+}
+
+@media (max-width: 520px) {
+    .subscription-item { flex-direction: column; }
+    .subscription-actions { justify-content: flex-start; }
+}
 
 /* 设置页「存储」卡片：一行一项，数值右对齐，补充说明换行显示在下面 */
 .storage-rows {

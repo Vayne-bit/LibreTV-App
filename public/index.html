@@ -192,6 +192,22 @@
                     </div>
 
                     <div class="settings-card">
+                        <div class="settings-card-title flex items-center justify-between">
+                            <span>数据源订阅</span>
+                            <span class="settings-hint inline">支持 LibreTV-SourceList 与 TVBOX（自动识别）</span>
+                        </div>
+                        <div class="subscription-input-row">
+                            <input type="text" id="subscriptionUrlInput" placeholder="https://example.com/sources.json" autocomplete="off">
+                            <button type="button" id="subscriptionImportBtn" class="btn-primary" style="min-height:34px">订阅</button>
+                        </div>
+                        <div id="subscriptionsList" class="max-h-48 overflow-y-auto"></div>
+                        <p class="settings-hint">订阅的源会自动加入上面的自定义源并勾选。订阅源越多，聚合搜索越慢。</p>
+                        <div class="settings-actions">
+                            <button type="button" onclick="exportSourceListFromSettings()" class="btn-secondary">导出源列表</button>
+                        </div>
+                    </div>
+
+                    <div class="settings-card">
                         <div class="settings-card-title">功能开关</div>
                         <div class="setting-row">
                             <div class="setting-text">
@@ -431,6 +447,8 @@
     <script src="js/app_init.js"></script>
     <script src="js/api_management.js"></script>
     <script src="js/source_health.js"></script>
+    <script src="js/subscriptions_core.js"></script>
+    <script src="js/subscriptions.js"></script>
     <script src="js/app_event_listeners.js"></script>
     <script src="js/search_logic.js"></script>
     <script src="js/details_modal.js"></script>

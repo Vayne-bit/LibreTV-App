@@ -49,6 +49,7 @@ async function exportConfig() {
     const settingsToExport = [
         'selectedAPIs',
         'customAPIs',
+        'sourceSubscriptions',
         'yellowFilterEnabled',
         // 'adFilteringEnabled', // This key was in the original list but might be PLAYER_CONFIG.adFilteringStorage
         PLAYER_CONFIG.adFilteringStorage, // Using the constant from original app.js
