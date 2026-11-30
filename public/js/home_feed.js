@@ -119,11 +119,13 @@ function initHomeFeed() {
     homeState.initialized = true;
     renderChannelTabs();
     setupRowArrows(document.getElementById('homeRows'));
+    setupContinueWatching();
     applyDoubanEnabledState();
 }
 
 function applyDoubanEnabledState() {
     const enabled = isDoubanEnabled();
+    renderContinueWatching();
     document.getElementById('doubanDisabledTip')?.classList.toggle('hidden', enabled);
     document.getElementById('channelTabs')?.classList.toggle('hidden', !enabled);
     document.getElementById('homeRows')?.classList.toggle('hidden', !enabled);
@@ -162,6 +164,7 @@ function showHomeChannel(key, force = false) {
     if (key === 'recommend') {
         recommend.classList.remove('hidden');
         channel.classList.add('hidden');
+        renderContinueWatching();
         renderRecommend();
         startBannerTimer();
     } else {
@@ -173,6 +176,89 @@ function showHomeChannel(key, force = false) {
 }
 
 // ============ Recommend: banner + rows ============
+
+// ============ 继续观看 ============
+
+const CONTINUE_MAX_ITEMS = 10;
+
+// 有进度、没看完的记录才进这一行；按最近观看时间倒序
+function continueWatchingItems() {
+    const history = typeof getViewingHistory === 'function' ? getViewingHistory() : [];
+    return history
+        .filter(item => {
+            const position = Number(item && item.playbackPosition) || 0;
+            const duration = Number(item && item.duration) || 0;
+            if (position <= 10 || duration <= 0) return false;
+            return position / duration < 0.95;
+        })
+        .sort((a, b) => (Number(b.timestamp) || 0) - (Number(a.timestamp) || 0))
+        .slice(0, CONTINUE_MAX_ITEMS);
+}
+
+function continueItemMeta(item, percent) {
+    const episodes = Array.isArray(item.episodes) ? item.episodes : [];
+    const episodeLabel = episodes.length > 1
+        ? `第 ${(Number(item.episodeIndex) || 0) + 1} 集`
+        : '';
+    const progressLabel = percent >= 95 ? '快看完了' : `已看 ${percent}%`;
+    return [episodeLabel, progressLabel].filter(Boolean).join('，');
+}
+
+function renderContinueWatching() {
+    const container = document.getElementById('homeContinue');
+    if (!container) return;
+    const items = continueWatchingItems();
+    if (items.length === 0) {
+        container.classList.add('hidden');
+        container.innerHTML = '';
+        return;
+    }
+    container.classList.remove('hidden');
+    container.innerHTML = `
+        <div class="row-head"><h2 class="row-title">继续观看</h2></div>
+        <div class="row-body">
+            <button type="button" class="row-arrow prev" data-dir="-1" aria-label="向左">
+                <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M15 6l-6 6 6 6"/></svg>
+            </button>
+            <div class="row-track continue-track">
+                ${items.map((item, index) => {
+                    const percent = Math.min(100, Math.round((item.playbackPosition / item.duration) * 100));
+                    return `<button type="button" class="continue-card" data-continue-index="${index}" aria-label="继续观看 ${escapeHtml(item.title || '')}">
+                        <div class="continue-art">
+                            ${posterImgHtml(item.cover || '', item.title || '')}
+                            <span class="continue-play" aria-hidden="true">
+                                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5-11-6.5z"/></svg>
+                            </span>
+                            <div class="continue-progress"><i style="width:${percent}%"></i></div>
+                        </div>
+                        <div class="continue-name">${escapeHtml(item.title || '')}</div>
+                        <div class="continue-meta">${escapeHtml(continueItemMeta(item, percent))}</div>
+                    </button>`;
+                }).join('')}
+            </div>
+            <button type="button" class="row-arrow next" data-dir="1" aria-label="向右">
+                <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg>
+            </button>
+        </div>`;
+}
+
+function setupContinueWatching() {
+    const container = document.getElementById('homeContinue');
+    if (container) {
+        setupRowArrows(container);
+        container.addEventListener('click', e => {
+            const card = e.target.closest('[data-continue-index]');
+            if (!card) return;
+            const item = continueWatchingItems()[Number(card.dataset.continueIndex)];
+            if (!item) return;
+            playFromHistory(item.url || '', item.title || '', item.episodeIndex || 0, item.playbackPosition || 0);
+        });
+    }
+    // 播放页是独立页面，返回首页时 pageshow 会触发；重新算一遍进度
+    window.addEventListener('pageshow', () => {
+        if (!document.getElementById('page-home')?.classList.contains('hidden')) renderContinueWatching();
+    });
+}
 
 function renderRecommend() {
     const rows = document.getElementById('homeRows');
