@@ -128,6 +128,7 @@ function renderDownloadModal() {
         return;
     }
     // 只在打开/状态变化时渲染，避免每集状态变化都整块重绘把滚动位置拽回去
+    const scrollTop = list.scrollTop;
     list.innerHTML = currentEpisodes.map((_, index) => {
         const state = downloadModalEpisodeState(index);
         return `<button type="button" class="download-ep-row ${state.cls}" data-download-index="${index}">
@@ -135,6 +136,7 @@ function renderDownloadModal() {
             <span class="download-ep-state">${state.text}</span>
         </button>`;
     }).join('');
+    list.scrollTop = scrollTop;
 }
 
 function openDownloadModal() {
@@ -142,11 +144,80 @@ function openDownloadModal() {
     if (!modal) return;
     modal.classList.remove('hidden');
     renderDownloadModal();
+    // 长剧集滚到当前正在播的这一集，避免每次从第一集往下翻
+    const list = document.getElementById('downloadModalList');
+    const current = list && list.querySelector(`[data-download-index="${Number(currentEpisodeIndex) || 0}"]`);
+    if (current) current.scrollIntoView({ block: 'center' });
 }
 
 function closeDownloadModal() {
     const modal = document.getElementById('downloadModal');
     if (modal) modal.classList.add('hidden');
+}
+
+// 弹窗列表滚到边界后，继续上下滑改成调音量：不穿透到视频手势，也不让页面跟着滚。
+function setupDownloadModalScrollThrough() {
+    const list = document.getElementById('downloadModalList');
+    if (!list || list.dataset.scrollThrough === '1') return;
+    list.dataset.scrollThrough = '1';
+    let touchStartY = 0;
+    let touchStartVolume = 1;
+    let volumeMode = false;
+    let hudTimer = 0;
+    const canAdjust = () => typeof gestureVolume === 'function' && typeof setGestureVolume === 'function';
+    const flashHud = value => {
+        if (typeof showGestureHud !== 'function') return;
+        showGestureHud('volume', value);
+        // 弹窗盖在播放器上面（z-index 60），HUD 要挂到 body 并抬高，否则调音量时看不见
+        const hud = document.querySelector('.player-gesture-hud');
+        if (hud) {
+            hud.classList.add('over-modal');
+            if (hud.parentElement !== document.body) document.body.appendChild(hud);
+        }
+        clearTimeout(hudTimer);
+        hudTimer = setTimeout(() => {
+            const current = document.querySelector('.player-gesture-hud');
+            if (current) current.classList.remove('over-modal');
+            if (typeof hideGestureHud === 'function') hideGestureHud();
+        }, 600);
+    };
+
+    list.addEventListener('touchstart', e => {
+        if (e.touches.length !== 1) return;
+        touchStartY = e.touches[0].clientY;
+        touchStartVolume = canAdjust() ? gestureVolume() : 1;
+        volumeMode = false;
+    }, { passive: true });
+
+    list.addEventListener('touchmove', e => {
+        if (e.touches.length !== 1) return;
+        const dy = e.touches[0].clientY - touchStartY;
+        if (!volumeMode) {
+            const atTop = list.scrollTop <= 0;
+            const atBottom = list.scrollTop + list.clientHeight >= list.scrollHeight - 1;
+            // 往下滑时已经在顶部，或往上滑时已经到底：多出来的这一段才转成音量
+            if (!((dy > 0 && atTop) || (dy < 0 && atBottom))) return;
+            volumeMode = true;
+        }
+        e.preventDefault();
+        const next = Math.min(1, Math.max(0, touchStartVolume - dy / (window.innerHeight * 0.6)));
+        setGestureVolume(next);
+        flashHud(next);
+    }, { passive: false });
+
+    list.addEventListener('touchend', () => { volumeMode = false; }, { passive: true });
+    list.addEventListener('touchcancel', () => { volumeMode = false; }, { passive: true });
+
+    list.addEventListener('wheel', e => {
+        if (!canAdjust() || e.deltaY === 0) return;
+        const atTop = list.scrollTop <= 0;
+        const atBottom = list.scrollTop + list.clientHeight >= list.scrollHeight - 1;
+        if (!((e.deltaY < 0 && atTop) || (e.deltaY > 0 && atBottom))) return;
+        e.preventDefault();
+        const next = Math.min(1, Math.max(0, gestureVolume() - e.deltaY / 1000));
+        setGestureVolume(next);
+        flashHud(next);
+    }, { passive: false });
 }
 
 
@@ -270,6 +341,7 @@ function setupPlayerPageEvents() {
             if (e.target === downloadBackdrop) closeDownloadModal();
         });
     }
+    setupDownloadModalScrollThrough();
 
     const groups = document.getElementById('episodeGroups');
     if (groups) {

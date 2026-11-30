@@ -453,6 +453,12 @@ body.player-fullscreen {
     display: none;
 }
 
+/* 从下载弹窗调音量时 HUD 要压在弹窗上面 */
+.player-gesture-hud.over-modal {
+    position: fixed;
+    z-index: 70;
+}
+
 .player-gesture-bar {
     width: 100%;
     height: 4px;
@@ -573,7 +579,24 @@ body.player-fullscreen {
     font-size: 12px;
 }
 
-/* --- 下载弹窗：一集一行，点哪集下哪集 --- */
+/* --- 下载弹窗：点哪集下哪集 --- */
+
+/* 宽屏时弹窗加宽、集数排成多列，长剧集不用一路往下翻 */
+#downloadModal .switch-source-box {
+    max-width: min(920px, 94vw);
+}
+
+#downloadModal .download-modal-list {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none;
+}
+
+@media (min-width: 640px) {
+    #downloadModal .switch-source-box {
+        max-height: 82vh;
+    }
+}
 
 .download-modal-list {
     display: flex;
@@ -581,6 +604,20 @@ body.player-fullscreen {
     gap: 6px;
     max-height: 50vh;
     overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+@media (min-width: 640px) {
+    .download-modal-list {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+        gap: 8px;
+        align-content: start;
+    }
+
+    .download-ep-row {
+        min-height: 52px;
+    }
 }
 
 .download-ep-row {
@@ -685,10 +722,11 @@ body.player-fullscreen {
     color: rgba(255, 255, 255, 0.68);
 }
 
-/* --- 前进 15 秒按钮 ---
-   挂在控制条左侧「下一集」旁边，只在全屏出现：竖屏 361px 宽时多一个按钮
+/* --- 前进 / 后退 15 秒按钮 ---
+   分别夹在播放键左右，只在全屏出现：竖屏 361px 宽时多两个按钮
    会把「全屏」按钮挤出屏幕。自动过滤漏掉的广告只能手动跳过。 */
-.art-video-player:not(.art-fullscreen):not(.art-fullscreen-web) .art-control-forward-15 {
+.art-video-player:not(.art-fullscreen):not(.art-fullscreen-web) .art-control-forward-15,
+.art-video-player:not(.art-fullscreen):not(.art-fullscreen-web) .art-control-rewind-15 {
     display: none;
 }
 

@@ -17,7 +17,9 @@ const GESTURE_IGNORE_SELECTOR = [
     '.art-contextmenus',
     '.art-controls',
     '.art-volume',
-    '.art-notice'
+    '.art-notice',
+    // 弹窗有自己的滚动手势（下载列表滑到头会转成调音量），不让全局手势再掺一脚
+    '.switch-source-modal'
 ].join(',');
 
 const gestureState = {

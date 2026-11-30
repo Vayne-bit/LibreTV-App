@@ -1196,16 +1196,15 @@ button {
 
 .download-delete {
     position: absolute;
-    right: 4px;
-    top: 4px;
+    right: 2px;
+    top: 50%;
+    transform: translateY(-50%);
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 26px;
-    height: 26px;
+    width: 44px;
+    height: 44px;
     border-radius: 50%;
-    font-size: 13px;
-    line-height: 1;
     color: var(--text-faint);
     transition: background-color .15s, color .15s;
 }
@@ -1215,6 +1214,31 @@ button {
     background: rgba(255, 255, 255, 0.1);
     color: #f87171;
 }
+
+/* 删除键有 44px 的触控区，正文要给它让位，避免压字 */
+.download-row.has-delete { padding-right: 52px; }
+
+.download-select-all {
+    min-height: 36px;
+    padding: 0 10px;
+    border-radius: 18px;
+    color: var(--text-muted);
+    font-size: 13px;
+}
+
+.download-select-all:hover { color: var(--text); }
+
+/* 批量删除按钮做大：多选之后的删除是危险操作，别让人点空 */
+.download-manage-bar .download-delete-selected {
+    min-height: 40px;
+    padding: 0 18px;
+    border-radius: 20px;
+    background: rgba(239, 68, 68, .14);
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.download-manage-bar .download-delete-selected:hover { background: rgba(239, 68, 68, .24); }
 
 .download-check {
     flex: 0 0 22px;

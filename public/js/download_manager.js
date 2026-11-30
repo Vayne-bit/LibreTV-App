@@ -91,9 +91,11 @@ function downloadRowHtml(record) {
         : '';
     const remove = downloadPageState.managing
         ? ''
-        : `<button type="button" class="download-delete" data-download-remove="${escapeHtml(key)}" aria-label="删除这一集" title="删除">✕</button>`;
+        : `<button type="button" class="download-delete" data-download-remove="${escapeHtml(key)}" aria-label="删除这一集" title="删除">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+            </button>`;
     // 行本身改成 div：里面还要放删除按钮，button 套 button 是非法结构
-    return `<div class="history-card download-row${selected ? ' selected' : ''}" data-download-key="${escapeHtml(key)}" role="button" tabindex="0">
+    return `<div class="history-card download-row${downloadPageState.managing ? '' : ' has-delete'}${selected ? ' selected' : ''}" data-download-key="${escapeHtml(key)}" role="button" tabindex="0">
         <div class="history-cover">${posterImgHtml(record.cover || '', record.title || '')}</div>
         <div class="history-body">
             <div class="history-name">${escapeHtml(record.title || '未知视频')}</div>
@@ -111,11 +113,13 @@ function downloadEmptyHtml(text, hint) {
     return `<div class="empty-state">${DOWNLOAD_EMPTY_ICON}<p>${escapeHtml(text)}</p><span>${escapeHtml(hint)}</span></div>`;
 }
 
-function downloadManageBarHtml(count) {
+function downloadManageBarHtml(count, total) {
     if (!downloadPageState.managing) return '';
+    const allSelected = total > 0 && count >= total;
     return `<div class="download-manage-bar">
+        <button type="button" class="download-select-all" data-download-select-all>${allSelected ? '取消全选' : '全选'}</button>
         <span>已选 ${count} 项</span>
-        <button type="button" class="text-btn download-danger" data-download-delete${count ? '' : ' disabled'}>删除</button>
+        <button type="button" class="download-danger download-delete-selected" data-download-delete${count ? '' : ' disabled'}>删除</button>
     </div>`;
 }
 
@@ -160,7 +164,7 @@ function renderDownloadPage() {
     if (manageBtn) {
         const canManage = visible && downloadPageState.tab === 'done' && done.length > 0;
         manageBtn.classList.toggle('hidden', !canManage);
-        manageBtn.textContent = downloadPageState.managing ? '完成' : '管理';
+        manageBtn.textContent = downloadPageState.managing ? '完成' : '多选';
         if (!canManage && downloadPageState.managing) {
             downloadPageState.managing = false;
             downloadPageState.selected.clear();
@@ -171,12 +175,12 @@ function renderDownloadPage() {
         const empty = downloadPageState.tab === 'done'
             ? downloadEmptyHtml('还没有下载任何集数', '在剧集列表里点每集右侧的下载图标，或播放器里的下载按钮')
             : downloadEmptyHtml('没有正在进行的下载', '在剧集列表或播放器里点下载，回到这个页面会自动接着下');
-        container.innerHTML = `${tabs}${downloadPageState.tab === 'done' ? downloadManageBarHtml(count) : ''}${empty}`;
+        container.innerHTML = `${tabs}${downloadPageState.tab === 'done' ? downloadManageBarHtml(count, rows.length) : ''}${empty}`;
         return;
     }
 
     const bar = downloadPageState.tab === 'done'
-        ? downloadManageBarHtml(count)
+        ? downloadManageBarHtml(count, rows.length)
         : downloadClearBarHtml(activeRows.length);
     container.innerHTML = `${tabs}${bar}
         <div class="history-grid">${rows.map(downloadRowHtml).join('')}</div>`;
@@ -269,6 +273,14 @@ function setupDownloadPage() {
             downloadPageState.tab = tab.dataset.downloadTab === 'active' ? 'active' : 'done';
             downloadPageState.selected.clear();
             downloadPageState.managing = false;
+            renderDownloadPage();
+            return;
+        }
+        if (e.target.closest('[data-download-select-all]')) {
+            const doneKeys = downloadPageState.rows.filter(record => record.status === 'done').map(record => record.key);
+            const allSelected = doneKeys.length > 0 && doneKeys.every(key => downloadPageState.selected.has(key));
+            downloadPageState.selected.clear();
+            if (!allSelected) doneKeys.forEach(key => downloadPageState.selected.add(key));
             renderDownloadPage();
             return;
         }

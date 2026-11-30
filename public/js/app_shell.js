@@ -81,7 +81,17 @@ function enterSearchPage(query) {
         if (query !== searchState.query && !restoreSearchCache(query)) search(query);
         return;
     }
-    if (searchState.query) resetSearchResults();
+    if (searchState.query) {
+        // 从别的页面切回来：保留上一次的搜索结果和输入，不重搜（重搜要再打一遍所有源）
+        if (input) {
+            input.value = searchState.query;
+            updateSearchClearButton();
+        }
+        document.getElementById('resultsArea')?.classList.remove('hidden');
+        document.getElementById('searchIdle')?.classList.add('hidden');
+        renderSearchResults();
+        return;
+    }
     if (input) {
         input.value = '';
         updateSearchClearButton();
@@ -205,6 +215,8 @@ function setupShellEvents() {
         if (!input) return;
         input.value = '';
         updateSearchClearButton();
+        // 清空输入框就回到空闲态，避免旧结果和空输入框对不上
+        if (typeof resetSearchResults === 'function') resetSearchResults();
         input.focus();
     });
 
