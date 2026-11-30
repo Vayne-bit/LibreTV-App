@@ -435,7 +435,14 @@ async function collectDiagnostics() {
 // 订阅状态与最近一次失败原因：用户反馈「订阅同步失败」时，这段能直接定位是 HTTP、超时还是格式问题
 function diagnosticsSubscriptionRows() {
     if (typeof readSubscriptions !== 'function') return [];
-    const list = diagnosticsSafe(() => readSubscriptions(), []);
+    // 注意不能走 diagnosticsSafe：它会把结果 String() 掉，数组变成 "[object Object],…"，
+    // 后面 Array.isArray 永远为 false，整段订阅信息就不会出现在诊断里
+    let list;
+    try {
+        list = readSubscriptions();
+    } catch (e) {
+        list = [];
+    }
     if (!Array.isArray(list)) return [];
     const rows = ['【数据源订阅】'];
     const customCount = (() => {

@@ -144,10 +144,15 @@ function openDownloadModal() {
     if (!modal) return;
     modal.classList.remove('hidden');
     renderDownloadModal();
-    // 长剧集滚到当前正在播的这一集，避免每次从第一集往下翻
+    // 长剧集滚到当前正在播的这一集，避免每次从第一集往下翻。
+    // 不用 scrollIntoView：它会连带滚动外层页面，这里只动列表自己的 scrollTop
     const list = document.getElementById('downloadModalList');
     const current = list && list.querySelector(`[data-download-index="${Number(currentEpisodeIndex) || 0}"]`);
-    if (current) current.scrollIntoView({ block: 'center' });
+    if (current) {
+        const listRect = list.getBoundingClientRect();
+        const rowRect = current.getBoundingClientRect();
+        list.scrollTop += rowRect.top - listRect.top - (list.clientHeight - rowRect.height) / 2;
+    }
 }
 
 function closeDownloadModal() {

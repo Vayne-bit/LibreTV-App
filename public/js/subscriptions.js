@@ -206,11 +206,10 @@ function scheduleSubscriptionSync() {
 
 function subscriptionTimeAgo(ts) {
     if (!ts) return '从未同步';
-    const minutes = Math.max(1, Math.round((Date.now() - ts) / 60000));
-    if (minutes < 60) return `${minutes} 分钟前`;
-    const hours = Math.round(minutes / 60);
-    if (hours < 24) return `${hours} 小时前`;
-    return `${Math.round(hours / 24)} 天前`;
+    // 复用「我的 → 历史」那套相对时间文案，避免同一件事两套算法
+    return typeof formatTimestamp === 'function'
+        ? formatTimestamp(ts)
+        : `${Math.max(1, Math.round((Date.now() - ts) / 60000))} 分钟前`;
 }
 
 function renderSubscriptionsList() {
