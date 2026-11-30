@@ -72,7 +72,8 @@ const homeState = {
     channels: {},
     channelObserver: null,
     list: null,
-    listObserver: null
+    listObserver: null,
+    continueItems: []
 };
 
 function isDoubanEnabled() {
@@ -177,6 +178,33 @@ function showHomeChannel(key, force = false) {
 
 // ============ Recommend: banner + rows ============
 
+// 榜单行和「继续观看」共用的行外壳：标题 + 可选「更多」+ 左右箭头 + 轨道
+const ROW_ARROW_PREV = `<button type="button" class="row-arrow prev" data-dir="-1" aria-label="向左">
+        <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M15 6l-6 6 6 6"/></svg>
+    </button>`;
+const ROW_ARROW_NEXT = `<button type="button" class="row-arrow next" data-dir="1" aria-label="向右">
+        <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg>
+    </button>`;
+
+function feedRowShellHtml({ title, trackHtml, trackClass = '', rowKey = '', moreKey = '', sectionClass = '' }) {
+    const more = moreKey
+        ? `<button type="button" class="row-more" data-go="list/${moreKey}">更多
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg>
+                </button>`
+        : '';
+    return `<section class="feed-row${sectionClass ? ' ' + sectionClass : ''}"${rowKey ? ` data-row="${rowKey}"` : ''}>
+        <div class="row-head">
+            <h2 class="row-title">${title}</h2>
+            ${more}
+        </div>
+        <div class="row-body">
+            ${ROW_ARROW_PREV}
+            <div class="row-track${trackClass ? ' ' + trackClass : ''}">${trackHtml}</div>
+            ${ROW_ARROW_NEXT}
+        </div>
+    </section>`;
+}
+
 // ============ 继续观看 ============
 
 const CONTINUE_MAX_ITEMS = 10;
@@ -200,8 +228,7 @@ function continueItemMeta(item, percent) {
     const episodeLabel = episodes.length > 1
         ? `第 ${(Number(item.episodeIndex) || 0) + 1} 集`
         : '';
-    const progressLabel = percent >= 95 ? '快看完了' : `已看 ${percent}%`;
-    return [episodeLabel, progressLabel].filter(Boolean).join('，');
+    return [episodeLabel, `已看 ${percent}%`].filter(Boolean).join('，');
 }
 
 function renderContinueWatching() {
@@ -209,37 +236,34 @@ function renderContinueWatching() {
     if (!container) return;
     const items = continueWatchingItems();
     if (items.length === 0) {
+        homeState.continueItems = [];
         container.classList.add('hidden');
         container.innerHTML = '';
         return;
     }
+    // 点击时用这份快照，不再拿 DOM 下标回查（渲染后历史变了会播错片）
+    homeState.continueItems = items;
     container.classList.remove('hidden');
-    container.innerHTML = `
-        <div class="row-head"><h2 class="row-title">继续观看</h2></div>
-        <div class="row-body">
-            <button type="button" class="row-arrow prev" data-dir="-1" aria-label="向左">
-                <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M15 6l-6 6 6 6"/></svg>
-            </button>
-            <div class="row-track continue-track">
-                ${items.map((item, index) => {
-                    const percent = Math.min(100, Math.round((item.playbackPosition / item.duration) * 100));
-                    return `<button type="button" class="continue-card" data-continue-index="${index}" aria-label="继续观看 ${escapeHtml(item.title || '')}">
-                        <div class="continue-art">
-                            ${posterImgHtml(item.cover || '', item.title || '')}
-                            <span class="continue-play" aria-hidden="true">
-                                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5-11-6.5z"/></svg>
-                            </span>
-                            <div class="continue-progress"><i style="width:${percent}%"></i></div>
-                        </div>
-                        <div class="continue-name">${escapeHtml(item.title || '')}</div>
-                        <div class="continue-meta">${escapeHtml(continueItemMeta(item, percent))}</div>
-                    </button>`;
-                }).join('')}
+    const trackHtml = items.map((item, index) => {
+        const percent = Math.min(100, Math.round((item.playbackPosition / item.duration) * 100));
+        return `<button type="button" class="poster-card continue-card" data-continue-index="${index}" aria-label="继续观看 ${escapeHtml(item.title || '')}">
+            <div class="poster-thumb continue-art">
+                ${posterImgHtml(item.cover || '', item.title || '')}
+                <span class="continue-play" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5-11-6.5z"/></svg>
+                </span>
+                <div class="continue-progress"><i style="width:${percent}%"></i></div>
             </div>
-            <button type="button" class="row-arrow next" data-dir="1" aria-label="向右">
-                <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg>
-            </button>
-        </div>`;
+            <div class="poster-title">${escapeHtml(item.title || '')}</div>
+            <div class="poster-sub">${escapeHtml(continueItemMeta(item, percent))}</div>
+        </button>`;
+    }).join('');
+    container.innerHTML = feedRowShellHtml({
+        title: '继续观看',
+        sectionClass: 'continue-row',
+        trackClass: 'continue-track',
+        trackHtml
+    });
 }
 
 function setupContinueWatching() {
@@ -249,7 +273,7 @@ function setupContinueWatching() {
         container.addEventListener('click', e => {
             const card = e.target.closest('[data-continue-index]');
             if (!card) return;
-            const item = continueWatchingItems()[Number(card.dataset.continueIndex)];
+            const item = homeState.continueItems[Number(card.dataset.continueIndex)];
             if (!item) return;
             playFromHistory(item.url || '', item.title || '', item.episodeIndex || 0, item.playbackPosition || 0);
         });
@@ -264,24 +288,12 @@ function renderRecommend() {
     const rows = document.getElementById('homeRows');
     if (!rows || rows.childElementCount > 0) return;
 
-    rows.innerHTML = HOME_ROWS.map(row => `
-        <section class="feed-row" data-row="${row.key}">
-            <div class="row-head">
-                <h2 class="row-title">${row.title}</h2>
-                <button type="button" class="row-more" data-go="list/${row.key}">更多
-                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg>
-                </button>
-            </div>
-            <div class="row-body">
-                <button type="button" class="row-arrow prev" data-dir="-1" aria-label="向左">
-                    <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M15 6l-6 6 6 6"/></svg>
-                </button>
-                <div class="row-track">${skeletonCardsHtml(8)}</div>
-                <button type="button" class="row-arrow next" data-dir="1" aria-label="向右">
-                    <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg>
-                </button>
-            </div>
-        </section>`).join('');
+    rows.innerHTML = HOME_ROWS.map(row => feedRowShellHtml({
+        title: row.title,
+        rowKey: row.key,
+        moreKey: row.key,
+        trackHtml: skeletonCardsHtml(8)
+    })).join('');
 
     homeState.rowsObserver = new IntersectionObserver((entries, observer) => {
         entries.forEach(entry => {

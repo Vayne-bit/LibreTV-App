@@ -66,10 +66,17 @@ async function searchSingleSource(apiId, query, token) {
                 const url = api.base + API_CONFIG.search.pagePath
                     .replace('{query}', encodeURIComponent(query))
                     .replace('{page}', i + 2);
-                return fetchSearchList(url).catch(() => ({ list: [] }));
+                return fetchSearchList(url);
             }));
             if (token !== searchState.token) return;
-            appendSearchResults(apiId, api.name, filterSearchItems(pages.flatMap(page => page.list.map(tag))));
+            const pageError = pages.find(page => page.error);
+            // 第一页没结果、翻页全失败：按源失败处理，别让用户以为这部片不存在
+            if (pageError && first.list.length === 0 && pages.every(page => page.error)) {
+                markSourceFailed(apiId, api.name, pageError.error);
+                return;
+            }
+            if (pageError) console.warn(`API ${apiId} 部分分页失败:`, pageError.error);
+            appendSearchResults(apiId, api.name, filterSearchItems(pages.flatMap(page => (page.list || []).map(tag))));
         }
     } catch (error) {
         if (token !== searchState.token) return;

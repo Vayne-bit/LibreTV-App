@@ -5,8 +5,8 @@ const PLAYER_ICONS = {
     // tabler 的 rewind-forward-15 / rewind-backward-15（线段图标，和项目其它图标同一套线条）
     // 内联 fill:none 必须写：ArtPlayer 自带 `.art-video-player svg { fill: var(--art-font-color) }`，
     // 不写的话路径会被整体填成实心色块，看起来就是一团糊
-    forward15: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" style="fill:none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 9l3-3-3-3"/><path d="M9 18a6 6 0 1 1 0-12h11"/><path d="M16 20h2a1 1 0 0 0 1-1v-1a1 1 0 0 0-1-1h-2v-3h3"/><path d="M13 14v6"/></svg>',
-    rewind15: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" style="fill:none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 20h2a1 1 0 0 0 1-1v-1a1 1 0 0 0-1-1H8v-3h3"/><path d="M15 18a6 6 0 1 0 0-12H4"/><path d="M5 14v6"/><path d="M7 9L4 6l3-3"/></svg>',
+    forward15: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 9l3-3-3-3"/><path d="M9 18a6 6 0 1 1 0-12h11"/><path d="M16 20h2a1 1 0 0 0 1-1v-1a1 1 0 0 0-1-1h-2v-3h3"/><path d="M13 14v6"/></svg>',
+    rewind15: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 20h2a1 1 0 0 0 1-1v-1a1 1 0 0 0-1-1H8v-3h3"/><path d="M15 18a6 6 0 1 0 0-12H4"/><path d="M5 14v6"/><path d="M7 9L4 6l3-3"/></svg>',
     fullscreenOn: '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M4 9V4h5v2H6v3H4zm11-5h5v5h-2V6h-3V4zM6 15v3h3v2H4v-5h2zm12 0h2v5h-5v-2h3v-3z"/></svg>',
     fullscreenOff: '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M7 4h2v5H4V7h3V4zm8 0h2v3h3v2h-5V4zM4 15h5v5H7v-3H4v-2zm11 0h5v2h-3v3h-2v-5z"/></svg>'
 };

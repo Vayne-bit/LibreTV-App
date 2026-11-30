@@ -88,6 +88,24 @@ function recordSubscriptionSync(key, ok, reason) {
 
 // 拉取订阅文本
 async function fetchSubscriptionText(url) {
+    // 浏览器预览 / Docker 版没有 Rust 通道，退回 fetch，保证订阅功能在两种形态下都能用
+    if (typeof isTauriApp !== 'function' || !isTauriApp()) {
+        const controller = typeof AbortController === 'function' ? new AbortController() : null;
+        const timer = controller ? setTimeout(() => controller.abort(), SUBSCRIPTION_SYNC_TIMEOUT_SECS * 1000) : 0;
+        try {
+            const response = await fetch(url, { signal: controller ? controller.signal : undefined });
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            const body = await response.text();
+            if (!body.trim()) throw new Error('订阅内容为空');
+            return body;
+        } catch (e) {
+            const message = e && e.message ? e.message : String(e);
+            throw new Error(/abort/i.test(message) ? `请求超时（${SUBSCRIPTION_SYNC_TIMEOUT_SECS} 秒）` : message);
+        } finally {
+            clearTimeout(timer);
+        }
+    }
+
     let response;
     try {
         response = await tauriInvoke('make_http_request', {
@@ -115,17 +133,13 @@ async function fetchSubscriptionText(url) {
 // （custom_N 是数组下标，删或重排会让已有勾选指向别的源）
 function mergeSubscriptionSources(parsedSources) {
     const added = subscriptionDiffSources(customAPIs.map(item => item.url), parsedSources);
+    if (added.length === 0) return 0;
     added.forEach(source => {
         customAPIs.push({ name: source.name, url: source.url, detail: source.detail || '', isAdult: !!source.isAdult });
         selectedAPIs.push('custom_' + (customAPIs.length - 1));
     });
-    if (added.length > 0) {
-        localStorage.setItem('customAPIs', JSON.stringify(customAPIs));
-        localStorage.setItem('selectedAPIs', JSON.stringify(selectedAPIs));
-        if (typeof renderCustomAPIsList === 'function') renderCustomAPIsList();
-        if (typeof updateSelectedApiCount === 'function') updateSelectedApiCount();
-        if (typeof checkAdultAPIsSelected === 'function') checkAdultAPIsSelected();
-    }
+    // 落盘和列表刷新统一走 api_management 里的入口，别再抄一份存储逻辑
+    if (typeof persistCustomAPIs === 'function') persistCustomAPIs();
     return added.length;
 }
 
@@ -239,7 +253,7 @@ function renderSubscriptionsList() {
                     ${errorLine}
                 </div>
                 <div class="subscription-actions">
-                    <select onchange="updateSubscription('${escapeHtml(entry.key)}', {refreshDays: this.value})" aria-label="刷新周期">${optionList}</select>
+                    <select data-sub-refresh="${escapeHtml(entry.key)}" aria-label="刷新周期">${optionList}</select>
                     <button type="button" class="btn-secondary" data-sync-key="${escapeHtml(entry.key)}">立即同步</button>
                     <button type="button" class="btn-danger btn-secondary" data-remove-key="${escapeHtml(entry.key)}">删除</button>
                 </div>
@@ -251,7 +265,7 @@ function renderSubscriptionsList() {
 async function importSubscriptionFromUrl() {
     const input = document.getElementById('subscriptionUrlInput');
     const url = input ? input.value.trim() : '';
-    if (!/^https?:\/\//i.test(url)) {
+    if (!subscriptionIsValidUrl(url)) {
         showToast('请填写订阅地址（http:// 或 https:// 开头）', 'warning');
         return;
     }
@@ -268,7 +282,7 @@ async function syncSubscriptionNow(key) {
     const ok = await syncSubscription(key);
     const entry = readSubscriptions().find(item => item.key === key);
     if (ok) showToast(`已同步 ${entry ? entry.name : '订阅'}`, 'success');
-    else if (entry && entry.paused) showToast('同步失败，已连续失败 3 次，自动暂停', 'error');
+    else if (entry && entry.paused) showToast(`同步失败，已连续失败 ${SUBSCRIPTION_FAIL_THRESHOLD} 次，自动暂停`, 'error');
     else showToast('同步失败，可稍后重试', 'error');
 }
 
@@ -279,25 +293,20 @@ function removeSubscriptionWithToast(key) {
 
 function exportSourceListFromSettings() {
     const content = subscriptionExport(customAPIs, 'LibreTV 源列表');
-    const done = () => showToast('源列表已复制到剪贴板', 'success');
-    const fallback = () => {
-        try {
-            const blob = new Blob([content], { type: 'application/json' });
-            const url = URL.createObjectURL(blob);
-            const link = document.createElement('a');
-            link.href = url;
-            link.download = 'libretv-sources.json';
-            link.click();
-            setTimeout(() => URL.revokeObjectURL(url), 1000);
-            showToast('源列表已下载', 'success');
-        } catch (e) {
-            showToast('导出失败：无法写入文件', 'error');
+    const download = () => {
+        if (typeof saveStringAsFile !== 'function') {
+            showToast('导出失败：当前环境不支持写文件', 'error');
+            return;
         }
+        saveStringAsFile(content, 'libretv-sources.json');
+        showToast('源列表已下载', 'success');
     };
     if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(content).then(done).catch(fallback);
+        navigator.clipboard.writeText(content)
+            .then(() => showToast('源列表已复制到剪贴板', 'success'))
+            .catch(download);
     } else {
-        fallback();
+        download();
     }
 }
 
@@ -312,6 +321,11 @@ function setupSubscriptionEvents() {
     }
     const container = document.getElementById('subscriptionsList');
     if (!container) return;
+    container.addEventListener('change', event => {
+        const select = event.target.closest('[data-sub-refresh]');
+        if (!select) return;
+        updateSubscription(select.dataset.subRefresh, { refreshDays: Number(select.value) });
+    });
     container.addEventListener('click', event => {
         const syncBtn = event.target.closest('[data-sync-key]');
         if (syncBtn) {

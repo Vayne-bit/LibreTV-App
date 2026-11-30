@@ -117,7 +117,7 @@ function downloadModalEpisodeState(index) {
     return { cls: '', text: '未下载' };
 }
 
-function renderDownloadModal() {
+function renderDownloadModal(options = {}) {
     const list = document.getElementById('downloadModalList');
     if (!list) return;
     // 弹窗没打开就不建 DOM：几百集一次全量渲染纯浪费
@@ -127,7 +127,7 @@ function renderDownloadModal() {
         list.innerHTML = '<div class="empty-tip">没有可下载的集数</div>';
         return;
     }
-    // 只在打开/状态变化时渲染，避免每集状态变化都整块重绘把滚动位置拽回去
+    // 状态刷新时保留滚动位置；打开弹窗时才定位到当前集
     const scrollTop = list.scrollTop;
     list.innerHTML = currentEpisodes.map((_, index) => {
         const state = downloadModalEpisodeState(index);
@@ -136,23 +136,24 @@ function renderDownloadModal() {
             <span class="download-ep-state">${state.text}</span>
         </button>`;
     }).join('');
-    list.scrollTop = scrollTop;
+    if (!options.centerOnCurrent) {
+        list.scrollTop = scrollTop;
+        return;
+    }
+    // 只动列表自己的 scrollTop：scrollIntoView 会连带滚动外层页面
+    const current = list.querySelector(`[data-download-index="${Number(currentEpisodeIndex) || 0}"]`);
+    if (!current) return;
+    const listRect = list.getBoundingClientRect();
+    const rowRect = current.getBoundingClientRect();
+    list.scrollTop += rowRect.top - listRect.top - (list.clientHeight - rowRect.height) / 2;
 }
 
 function openDownloadModal() {
     const modal = document.getElementById('downloadModal');
     if (!modal) return;
     modal.classList.remove('hidden');
-    renderDownloadModal();
-    // 长剧集滚到当前正在播的这一集，避免每次从第一集往下翻。
-    // 不用 scrollIntoView：它会连带滚动外层页面，这里只动列表自己的 scrollTop
-    const list = document.getElementById('downloadModalList');
-    const current = list && list.querySelector(`[data-download-index="${Number(currentEpisodeIndex) || 0}"]`);
-    if (current) {
-        const listRect = list.getBoundingClientRect();
-        const rowRect = current.getBoundingClientRect();
-        list.scrollTop += rowRect.top - listRect.top - (list.clientHeight - rowRect.height) / 2;
-    }
+    // 长剧集滚到当前正在播的这一集，避免每次从第一集往下翻
+    renderDownloadModal({ centerOnCurrent: true });
 }
 
 function closeDownloadModal() {

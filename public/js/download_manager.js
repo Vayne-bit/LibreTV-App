@@ -113,9 +113,18 @@ function downloadEmptyHtml(text, hint) {
     return `<div class="empty-state">${DOWNLOAD_EMPTY_ICON}<p>${escapeHtml(text)}</p><span>${escapeHtml(hint)}</span></div>`;
 }
 
-function downloadManageBarHtml(count, total) {
+function doneDownloadKeys() {
+    return downloadPageState.rows.filter(record => record.status === 'done').map(record => record.key);
+}
+
+function allDoneSelected() {
+    const keys = doneDownloadKeys();
+    return keys.length > 0 && keys.every(key => downloadPageState.selected.has(key));
+}
+
+function downloadManageBarHtml(count) {
     if (!downloadPageState.managing) return '';
-    const allSelected = total > 0 && count >= total;
+    const allSelected = allDoneSelected();
     return `<div class="download-manage-bar">
         <button type="button" class="download-select-all" data-download-select-all>${allSelected ? '取消全选' : '全选'}</button>
         <span>已选 ${count} 项</span>
@@ -175,12 +184,12 @@ function renderDownloadPage() {
         const empty = downloadPageState.tab === 'done'
             ? downloadEmptyHtml('还没有下载任何集数', '在剧集列表里点每集右侧的下载图标，或播放器里的下载按钮')
             : downloadEmptyHtml('没有正在进行的下载', '在剧集列表或播放器里点下载，回到这个页面会自动接着下');
-        container.innerHTML = `${tabs}${downloadPageState.tab === 'done' ? downloadManageBarHtml(count, rows.length) : ''}${empty}`;
+        container.innerHTML = `${tabs}${downloadPageState.tab === 'done' ? downloadManageBarHtml(count) : ''}${empty}`;
         return;
     }
 
     const bar = downloadPageState.tab === 'done'
-        ? downloadManageBarHtml(count, rows.length)
+        ? downloadManageBarHtml(count)
         : downloadClearBarHtml(activeRows.length);
     container.innerHTML = `${tabs}${bar}
         <div class="history-grid">${rows.map(downloadRowHtml).join('')}</div>`;
@@ -277,8 +286,8 @@ function setupDownloadPage() {
             return;
         }
         if (e.target.closest('[data-download-select-all]')) {
-            const doneKeys = downloadPageState.rows.filter(record => record.status === 'done').map(record => record.key);
-            const allSelected = doneKeys.length > 0 && doneKeys.every(key => downloadPageState.selected.has(key));
+            const doneKeys = doneDownloadKeys();
+            const allSelected = allDoneSelected();
             downloadPageState.selected.clear();
             if (!allSelected) doneKeys.forEach(key => downloadPageState.selected.add(key));
             renderDownloadPage();

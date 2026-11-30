@@ -18,7 +18,7 @@ const GESTURE_IGNORE_SELECTOR = [
     '.art-controls',
     '.art-volume',
     '.art-notice',
-    // 弹窗有自己的滚动手势（下载列表滑到头会转成调音量），不让全局手势再掺一脚
+    // 弹窗（下载、换源）自己内部要滚动，滑动不能穿透成调亮度/音量
     '.switch-source-modal'
 ].join(',');
 

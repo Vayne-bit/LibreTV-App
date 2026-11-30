@@ -87,9 +87,7 @@ function enterSearchPage(query) {
             input.value = searchState.query;
             updateSearchClearButton();
         }
-        document.getElementById('resultsArea')?.classList.remove('hidden');
-        document.getElementById('searchIdle')?.classList.add('hidden');
-        renderSearchResults();
+        showSearchResultsView();
         return;
     }
     if (input) {
@@ -168,6 +166,13 @@ function saveSearchCache() {
     } catch (e) { /* quota exceeded: skip caching */ }
 }
 
+// 把结果区切到「有结果」的状态：缓存恢复和切回搜索页走同一段，避免两处逻辑漂移
+function showSearchResultsView() {
+    document.getElementById('resultsArea')?.classList.remove('hidden');
+    document.getElementById('searchIdle')?.classList.add('hidden');
+    renderSearchResults();
+}
+
 function restoreSearchCache(query) {
     try {
         const cache = JSON.parse(sessionStorage.getItem('searchCache') || 'null');
@@ -176,9 +181,7 @@ function restoreSearchCache(query) {
         // 缓存里恢复的源状态是上一次的，失败标记不能带过来（否则会提示「源失败」但其实没重新搜）
         const sources = (cache.sources || []).map(s => ({ code: s.code, name: s.name, count: s.count || 0 }));
         Object.assign(searchState, { query, results: cache.results, sources, pending: 0, activeSource: 'all' });
-        document.getElementById('resultsArea')?.classList.remove('hidden');
-        document.getElementById('searchIdle')?.classList.add('hidden');
-        renderSearchResults();
+        showSearchResultsView();
         return true;
     } catch (e) {
         return false;

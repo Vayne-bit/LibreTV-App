@@ -199,6 +199,15 @@ function editCustomApi(index) {
     }
 }
 
+// 自定义源和勾选状态一起落盘：新增/编辑/删除/订阅合并都走这里，别再各写一份
+function persistCustomAPIs() {
+    localStorage.setItem('customAPIs', JSON.stringify(customAPIs));
+    localStorage.setItem('selectedAPIs', JSON.stringify(selectedAPIs));
+    renderCustomAPIsList();
+    updateSelectedApiCount();
+    checkAdultAPIsSelected();
+}
+
 // 更新自定义API
 function updateCustomApi(index) {
     if (index < 0 || index >= customAPIs.length) return; // customAPIs from app_globals.js
@@ -220,9 +229,7 @@ function updateCustomApi(index) {
     }
     if (url.endsWith('/')) url = url.slice(0, -1);
     customAPIs[index] = { name, url, detail, isAdult }; // customAPIs from app_globals.js
-    localStorage.setItem('customAPIs', JSON.stringify(customAPIs));
-    renderCustomAPIsList();
-    checkAdultAPIsSelected();
+    persistCustomAPIs();
     restoreAddCustomApiButtons();
     nameInput.value = '';
     urlInput.value = '';
@@ -336,14 +343,9 @@ function addCustomApi() {
         url = url.slice(0, -1);
     }
     customAPIs.push({ name, url, detail, isAdult }); // customAPIs from app_globals.js
-    localStorage.setItem('customAPIs', JSON.stringify(customAPIs));
     const newApiIndex = customAPIs.length - 1;
     selectedAPIs.push('custom_' + newApiIndex); // selectedAPIs from app_globals.js
-    localStorage.setItem('selectedAPIs', JSON.stringify(selectedAPIs));
-    
-    renderCustomAPIsList();
-    updateSelectedApiCount();
-    checkAdultAPIsSelected();
+    persistCustomAPIs();
     nameInput.value = '';
     urlInput.value = '';
     if (detailInput) detailInput.value = '';
@@ -358,8 +360,6 @@ function removeCustomApi(index) {
     
     const apiName = customAPIs[index].name;
     customAPIs.splice(index, 1); // customAPIs from app_globals.js
-    localStorage.setItem('customAPIs', JSON.stringify(customAPIs));
-    
     const customApiId = 'custom_' + index;
     selectedAPIs = selectedAPIs.filter(id => id !== customApiId); // selectedAPIs from app_globals.js
     
@@ -372,11 +372,7 @@ function removeCustomApi(index) {
         }
         return id;
     });
-    localStorage.setItem('selectedAPIs', JSON.stringify(selectedAPIs));
-    
-    renderCustomAPIsList();
-    updateSelectedApiCount();
-    checkAdultAPIsSelected();
+    persistCustomAPIs();
     if (typeof showToast === 'function') showToast('已移除自定义API: ' + apiName, 'info'); else console.log('Removed custom API: ' + apiName);
 }
 

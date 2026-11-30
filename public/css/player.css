@@ -724,6 +724,12 @@ body.player-fullscreen {
     display: none;
 }
 
+/* ArtPlayer 自带 `.art-video-player svg { fill: var(--art-font-color) }`，会把线段图标填成实心色块 */
+.art-control-rewind-15 svg,
+.art-control-forward-15 svg {
+    fill: none;
+}
+
 /* --- 全屏顶部信息条 ---
    只在控制条显示时出现（跟 ArtPlayer 的 art-control-show 同一个节拍），
    高度用 --art-control-height 对齐底部控制条，触控区交给 ArtPlayer。 */
