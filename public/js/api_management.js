@@ -148,27 +148,31 @@ function renderCustomAPIsList() {
     container.innerHTML = '';
     customAPIs.forEach((api, index) => {
         const apiItem = document.createElement('div');
-        apiItem.className = 'flex items-center justify-between p-1 mb-1 bg-[#222] rounded';
-        const textColorClass = api.isAdult ? 'text-pink-400' : 'text-white';
-        const adultTag = api.isAdult ? '<span class="text-xs text-pink-400 mr-1">(18+)</span>' : '';
-        const detailLine = api.detail ? `<div class="text-xs text-gray-400 truncate">detail: ${api.detail}</div>` : '';
+        apiItem.className = 'custom-api-row';
+        const adultTag = api.isAdult ? '<span class="custom-api-adult">18+</span>' : '';
+        const detailLine = api.detail ? `<div class="custom-api-detail">${escapeHtml(api.detail)}</div>` : '';
+        // 来自订阅的源标出来自哪个订阅，几十条源混在一起时能对上号
+        const subLine = api.subUrl
+            ? `<div class="custom-api-sub" title="${escapeHtml(api.subUrl)}">订阅：${escapeHtml(api.subName || api.subUrl)}</div>`
+            : '';
         apiItem.innerHTML = `
-            <div class="flex items-center flex-1 min-w-0">
-                <input type="checkbox" id="custom_api_${index}" 
-                       class="form-checkbox h-3 w-3 text-blue-600 mr-1 ${api.isAdult ? 'api-adult' : ''}" 
-                       ${selectedAPIs.includes('custom_' + index) ? 'checked' : ''} 
-                       data-custom-index="${index}">
-                <div class="flex-1 min-w-0">
-                    <div class="text-xs font-medium ${textColorClass} truncate">
-                        ${adultTag}${api.name}
-                    </div>
-                    <div class="text-xs text-gray-500 truncate">${api.url}</div>
-                    ${detailLine}
-                </div>
+            <input type="checkbox" id="custom_api_${index}"
+                   class="custom-api-check ${api.isAdult ? 'api-adult' : ''}"
+                   ${selectedAPIs.includes('custom_' + index) ? 'checked' : ''}
+                   data-custom-index="${index}" aria-label="启用 ${escapeHtml(api.name)}">
+            <div class="custom-api-info">
+                <div class="custom-api-name">${adultTag}${escapeHtml(api.name)}</div>
+                <div class="custom-api-url">${escapeHtml(api.url)}</div>
+                ${detailLine}
+                ${subLine}
             </div>
-            <div class="flex items-center">
-                <button class="text-blue-500 hover:text-blue-700 text-xs px-1" onclick="editCustomApi(${index})">✎</button>
-                <button class="text-red-500 hover:text-red-700 text-xs px-1" onclick="removeCustomApi(${index})">✕</button>
+            <div class="custom-api-actions">
+                <button type="button" class="custom-api-icon-btn" onclick="editCustomApi(${index})" aria-label="编辑 ${escapeHtml(api.name)}" title="编辑">
+                    <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></svg>
+                </button>
+                <button type="button" class="custom-api-icon-btn danger" onclick="removeCustomApi(${index})" aria-label="删除 ${escapeHtml(api.name)}" title="删除">
+                    <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                </button>
             </div>
         `;
         container.appendChild(apiItem);
@@ -228,7 +232,7 @@ function updateCustomApi(index) {
         return;
     }
     if (url.endsWith('/')) url = url.slice(0, -1);
-    customAPIs[index] = { name, url, detail, isAdult }; // customAPIs from app_globals.js
+    customAPIs[index] = Object.assign({}, customAPIs[index], { name, url, detail, isAdult }); // customAPIs from app_globals.js
     persistCustomAPIs();
     restoreAddCustomApiButtons();
     nameInput.value = '';

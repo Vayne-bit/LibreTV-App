@@ -149,6 +149,28 @@ jobs:
           cp src-tauri/target/release/bundle/nsis/*.exe dist/
           cp src-tauri/target/release/bundle/msi/*.msi dist/
 
+      # 便携版：单个 exe 解压即用，绕开 NSIS 安装器（部分安全软件会拦安装器写 exe）
+      - name: Package portable zip
+        shell: pwsh
+        run: |
+          $v = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          $tmp = 'portable'
+          New-Item -ItemType Directory -Force -Path $tmp | Out-Null
+          Copy-Item src-tauri/target/release/app.exe "$tmp/LibreTV.exe"
+          $lines = @(
+            "LibreTV 便携版（$v）",
+            '',
+            '解压后双击 LibreTV.exe 即可运行，不需要安装。',
+            '',
+            'Windows 10 / 11 一般自带 WebView2；如果双击没反应，先安装 Microsoft Edge WebView2 运行时：',
+            'https://developer.microsoft.com/microsoft-edge/webview2/',
+            '',
+            '观看历史、设置、离线下载都保存在 %LOCALAPPDATA%\com.libretv.app，和安装版共用。'
+          )
+          Set-Content -Path "$tmp/使用说明.txt" -Value $lines -Encoding UTF8
+          Compress-Archive -Path "$tmp/LibreTV.exe", "$tmp/使用说明.txt" -DestinationPath "dist/LibreTV_${v}_windows_portable.zip" -Force
+          Remove-Item $tmp -Recurse -Force
+
       - uses: actions/upload-artifact@v4
         with:
           name: windows-installer

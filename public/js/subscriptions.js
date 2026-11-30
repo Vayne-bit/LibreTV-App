@@ -7,6 +7,12 @@ const SUBSCRIPTION_SYNC_CONCURRENCY = 2;
 const SUBSCRIPTION_SYNC_START_DELAY_MS = 8000;
 const SUBSCRIPTION_SYNC_TICK_MS = 10 * 60 * 1000;
 
+// 设置页里展示的示例订阅：只是给用户一个能直接试的榜单，不自动导入
+const RECOMMENDED_SUBSCRIPTION = {
+    name: '影视源分类单（自动更新）',
+    url: 'https://raw.githubusercontent.com/Alexxu845/libretv-sources/main/sources.json'
+};
+
 const subscriptionState = {
     syncing: false,
     timer: null,
@@ -131,11 +137,17 @@ async function fetchSubscriptionText(url) {
 
 // 把解析结果合并进自定义源：按归一化地址去重，只追加不删除不重排
 // （custom_N 是数组下标，删或重排会让已有勾选指向别的源）
-function mergeSubscriptionSources(parsedSources) {
+// fromUrl / fromName 会记在源上，设置页里能看出这条源是哪个订阅导进来的
+function mergeSubscriptionSources(parsedSources, fromUrl, fromName) {
     const added = subscriptionDiffSources(customAPIs.map(item => item.url), parsedSources);
     if (added.length === 0) return 0;
     added.forEach(source => {
-        customAPIs.push({ name: source.name, url: source.url, detail: source.detail || '', isAdult: !!source.isAdult });
+        const item = { name: source.name, url: source.url, detail: source.detail || '', isAdult: !!source.isAdult };
+        if (fromUrl) {
+            item.subUrl = fromUrl;
+            item.subName = fromName || source.name;
+        }
+        customAPIs.push(item);
         selectedAPIs.push('custom_' + (customAPIs.length - 1));
     });
     // 落盘和列表刷新统一走 api_management 里的入口，别再抄一份存储逻辑
@@ -146,7 +158,7 @@ function mergeSubscriptionSources(parsedSources) {
 // 导入一份订阅文本；fromUrl 为空表示用户手动粘贴的 JSON（不记入订阅列表）
 function applySubscriptionText(text, fromUrl) {
     const parsed = subscriptionParse(text, fromUrl);
-    const added = mergeSubscriptionSources(parsed.sources);
+    const added = mergeSubscriptionSources(parsed.sources, fromUrl, parsed.name);
     if (fromUrl) {
         const key = upsertSubscription(fromUrl, parsed.name);
         if (key) recordSubscriptionSync(key, true);
@@ -167,7 +179,7 @@ async function syncSubscription(key) {
     try {
         const text = await fetchSubscriptionText(entry.url);
         const parsed = subscriptionParse(text, entry.url);
-        mergeSubscriptionSources(parsed.sources);
+        mergeSubscriptionSources(parsed.sources, entry.url, parsed.name || entry.name);
         recordSubscriptionSync(key, true);
         if (parsed.name && parsed.name !== entry.name) updateSubscription(key, { name: parsed.name });
         return true;
@@ -262,9 +274,10 @@ function renderSubscriptionsList() {
     }).join('');
 }
 
-async function importSubscriptionFromUrl() {
+async function importSubscriptionFromUrl(explicitUrl) {
     const input = document.getElementById('subscriptionUrlInput');
-    const url = input ? input.value.trim() : '';
+    const fromExample = typeof explicitUrl === 'string' && explicitUrl.length > 0;
+    const url = fromExample ? explicitUrl : (input ? input.value.trim() : '');
     if (!subscriptionIsValidUrl(url)) {
         showToast('请填写订阅地址（http:// 或 https:// 开头）', 'warning');
         return;
@@ -272,7 +285,7 @@ async function importSubscriptionFromUrl() {
     try {
         const text = await fetchSubscriptionText(url);
         applySubscriptionText(text, url);
-        if (input) input.value = '';
+        if (!fromExample && input) input.value = '';
     } catch (e) {
         showToast(`订阅导入失败：${e && e.message ? e.message : '未知错误'}`, 'error');
     }
@@ -313,6 +326,8 @@ function exportSourceListFromSettings() {
 function setupSubscriptionEvents() {
     const importBtn = document.getElementById('subscriptionImportBtn');
     if (importBtn) importBtn.addEventListener('click', () => importSubscriptionFromUrl());
+    const exampleBtn = document.getElementById('subscriptionExampleBtn');
+    if (exampleBtn) exampleBtn.addEventListener('click', () => importSubscriptionFromUrl(RECOMMENDED_SUBSCRIPTION.url));
     const urlInput = document.getElementById('subscriptionUrlInput');
     if (urlInput) {
         urlInput.addEventListener('keydown', event => {

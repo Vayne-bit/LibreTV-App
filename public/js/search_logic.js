@@ -158,10 +158,14 @@ function renderSearchResults() {
         const failed = searchState.sources.filter(s => s.failed);
         if (searchState.pending > 0) {
             status.textContent = `正在搜索，还剩 ${searchState.pending} 个源…`;
+            status.classList.remove('failed');
         } else if (failed.length) {
-            status.textContent = `${failed.length} 个源失败：` + failed.map(s => `${s.name}（${s.reason || '未知原因'}）`).join('、');
+            // 手机上平铺 17 条失败原因会占半屏，这里只报个数，点开再看明细
+            status.textContent = `${failed.length} 个源失败，点这里看原因`;
+            status.classList.add('failed');
         } else {
             status.textContent = '';
+            status.classList.remove('failed');
         }
     }
 
@@ -185,7 +189,7 @@ function renderSearchResults() {
             // 全部源都失败时不能说「没有找到」，那会让用户以为片源不存在
             resultsDiv.innerHTML = `<div class="empty-state">
                     <p>所有数据源都没有返回结果</p>
-                    <span>${escapeHtml(failed.map(s => `${s.name}：${s.reason || '未知原因'}`).join('；'))}</span>
+                    <span>${failed.length} 个源请求失败，点上方「${failed.length} 个源失败」可以看每个源的原因</span>
                     <span>源站可能换了域名或临时不可用，可在设置里换一批源</span>
                </div>`;
         } else {
@@ -249,6 +253,19 @@ async function search(queryOverride) {
 }
 
 function setupSearchResultEvents() {
+    const statusEl = document.getElementById('searchStatus');
+    if (statusEl) {
+        statusEl.addEventListener('click', () => {
+            const failed = searchState.sources.filter(s => s.failed);
+            if (failed.length === 0) return;
+            const lines = failed.map(s => `${s.name}：${s.reason || '未知原因'}`).join('\n');
+            if (typeof showAlertDialog === 'function') {
+                showAlertDialog({ title: `${failed.length} 个源失败`, message: lines });
+            } else if (typeof showToast === 'function') {
+                showToast(`${failed.length} 个源失败`, 'error');
+            }
+        });
+    }
     const chips = document.getElementById('searchSourceChips');
     if (chips) {
         chips.addEventListener('click', (e) => {

@@ -988,6 +988,7 @@ button {
 .results-head {
     display: flex;
     align-items: baseline;
+    flex-wrap: wrap;
     gap: 10px;
     margin-bottom: 10px;
     font-size: 13px;
@@ -995,6 +996,14 @@ button {
 }
 
 .results-head b { color: var(--text); font-size: 15px; }
+.results-head > span:first-child { white-space: nowrap; }
+
+/* 失败源只报个数，点开看明细；手机上不再平铺一大段 */
+#searchStatus.failed {
+    flex-basis: 100%;
+    color: var(--danger);
+    cursor: pointer;
+}
 
 #searchSourceChips { margin-bottom: 14px; }
 
@@ -1268,7 +1277,7 @@ button {
 }
 
 .settings-card {
-    padding: 14px;
+    padding: 16px 14px;
     border-radius: 12px;
     background: var(--surface-0);
 }
@@ -1305,6 +1314,81 @@ button {
 
 #apiCheckboxes .grid { gap: 10px 12px; }
 #apiCheckboxes label { font-size: 13px !important; padding: 4px 0; }
+
+/* --- 自定义源列表：勾选 + 名称/地址 + 编辑/删除图标 --- */
+
+#customApisList { display: flex; flex-direction: column; gap: 6px; }
+
+.custom-api-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 8px;
+    border-radius: 10px;
+    background: var(--surface);
+}
+
+.custom-api-check {
+    flex: 0 0 auto;
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    accent-color: var(--accent);
+}
+
+.custom-api-info { flex: 1 1 auto; min-width: 0; }
+
+.custom-api-name {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.custom-api-adult {
+    padding: 0 5px;
+    border-radius: 4px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-size: 10px;
+    font-weight: 500;
+}
+
+.custom-api-url,
+.custom-api-detail,
+.custom-api-sub {
+    margin-top: 2px;
+    font-size: 11.5px;
+    color: var(--text-faint);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.custom-api-sub { color: var(--accent); opacity: .85; }
+
+.custom-api-actions { display: flex; align-items: center; gap: 2px; flex: 0 0 auto; }
+
+.custom-api-icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 9px;
+    color: var(--text-muted);
+    transition: background-color .15s, color .15s;
+}
+
+.custom-api-icon-btn:hover { background: var(--surface-2); color: var(--text); }
+
+.custom-api-icon-btn.danger { color: var(--danger); }
+.custom-api-icon-btn.danger:hover { background: rgba(239, 68, 68, .14); color: var(--danger); }
 
 .settings-meta {
     display: flex;
@@ -1398,6 +1482,48 @@ button {
     white-space: nowrap;
 }
 
+/* 设置页里的示例订阅：只是给个能直接点的样例，不自动导入 */
+.subscription-example {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin: 10px 0 4px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+}
+
+.subscription-example-info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.subscription-example-name { font-size: 13px; color: var(--text); }
+
+.subscription-example-url {
+    font-size: 11px;
+    color: var(--text-faint);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.subscription-example button {
+    flex: 0 0 auto;
+    min-height: 32px;
+    padding: 0 12px;
+    font-size: 13px;
+}
+
+@media (max-width: 420px) {
+    .subscription-example { flex-direction: column; align-items: stretch; }
+    .subscription-example button { align-self: flex-end; }
+}
+
 .subscription-paused {
     margin-left: 6px;
     padding: 1px 6px;
@@ -1434,7 +1560,8 @@ button {
 
 @media (max-width: 520px) {
     .subscription-item { flex-direction: column; }
-    .subscription-actions { justify-content: flex-start; }
+    .subscription-actions { width: 100%; justify-content: flex-start; }
+    .subscription-actions select { flex: 1 1 130px; }
 }
 
 /* 设置页「存储」卡片：一行一项，数值右对齐，补充说明换行显示在下面 */
@@ -2226,7 +2353,10 @@ button {
     margin: 0 0 18px;
     font-size: 13px;
     line-height: 1.6;
-    color: var(--text-dim);
+    color: var(--text-muted);
+    white-space: pre-line;
+    max-height: 50vh;
+    overflow-y: auto;
 }
 
 .confirm-dialog-actions {
