@@ -453,12 +453,6 @@ body.player-fullscreen {
     display: none;
 }
 
-/* 从下载弹窗调音量时 HUD 要压在弹窗上面 */
-.player-gesture-hud.over-modal {
-    position: fixed;
-    z-index: 70;
-}
-
 .player-gesture-bar {
     width: 100%;
     height: 4px;
