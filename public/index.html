@@ -174,7 +174,10 @@
                     <div class="settings-card">
                         <div class="settings-card-title flex items-center justify-between">
                             <span>自定义数据源</span>
-                            <button type="button" onclick="showAddCustomApiForm()" class="btn-secondary" style="min-height:32px;padding:0 12px;font-size:13px">添加</button>
+                            <div class="flex items-center gap-2">
+                                <button type="button" id="customApiManageBtn" onclick="toggleCustomApiManage()" class="btn-secondary hidden" style="min-height:32px;padding:0 12px;font-size:13px">多选</button>
+                                <button type="button" onclick="showAddCustomApiForm()" class="btn-secondary" style="min-height:32px;padding:0 12px;font-size:13px">添加</button>
+                            </div>
                         </div>
                         <div id="customApisList" class="max-h-48 overflow-y-auto"></div>
                         <div id="addCustomApiForm" class="hidden mt-2 p-3 rounded-lg" style="background:var(--bg)">

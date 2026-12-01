@@ -1359,6 +1359,10 @@ button {
     background: var(--surface);
 }
 
+/* 多选态：整行可点，选中态和下载页保持一致 */
+.custom-api-row[role="button"] { cursor: pointer; }
+.custom-api-row.selected { background: var(--accent-soft); }
+
 .custom-api-check {
     flex: 0 0 auto;
     width: 18px;

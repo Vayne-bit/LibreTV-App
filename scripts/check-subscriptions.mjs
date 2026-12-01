@@ -192,7 +192,7 @@ function loadApiManagement(custom, selected) {
     'const localStorage = { setItem() {}, getItem() { return null; } };',
     'const document = { getElementById() { return null; }, querySelectorAll() { return []; } };',
     apiSource,
-    'return { remove: removeCustomApisBySubscription, custom: () => customAPIs, selected: () => selectedAPIs };',
+    'return { remove: removeCustomApisBySubscription, removeByIndices: removeCustomApisByIndices, custom: () => customAPIs, selected: () => selectedAPIs };',
   ].join('\n');
   return new Function(body)();
 }
@@ -235,6 +235,27 @@ check('删订阅：没有匹配的源时不动任何东西', () => {
   eq(api.remove('https://not-imported.json'), 0);
   eq(api.custom().map(a => a.name), ['手动']);
   eq(api.selected(), ['custom_0']);
+});
+
+check('多选删除：按索引批量删，索引重排、选中项同步', () => {
+  const api = loadApiManagement(
+    ['A', 'B', 'C', 'D'].map(name => ({ name, url: `https://${name}.com` })),
+    ['custom_0', 'custom_1', 'custom_2', 'custom_3']
+  );
+  eq(api.removeByIndices([1, 3]), 2);
+  eq(api.custom().map(a => a.name), ['A', 'C']);
+  // custom_1、custom_3 被删；custom_2 前移一位变 custom_1
+  eq(api.selected(), ['custom_0', 'custom_1']);
+});
+
+check('多选删除：越界/重复索引忽略，不存在时不改', () => {
+  const api = loadApiManagement(
+    [{ name: 'A', url: 'https://a.com' }],
+    ['custom_0']
+  );
+  eq(api.removeByIndices([5, -1, 0, 0]), 1);
+  eq(api.custom(), []);
+  eq(api.selected(), []);
 });
 
 console.log(`\n${passed} 项通过${process.exitCode ? '，有失败项' : ''}`);
