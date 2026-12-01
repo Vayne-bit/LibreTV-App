@@ -68,8 +68,14 @@ function updateSubscription(key, patch) {
     writeSubscriptions(list);
 }
 
+// 删订阅记录，同时清掉它导入的自定义源（按 subUrl 匹配），返回删掉的源数量
 function removeSubscription(key) {
+    const entry = readSubscriptions().find(item => item.key === key);
     writeSubscriptions(readSubscriptions().filter(item => item.key !== key));
+    if (entry && typeof removeCustomApisBySubscription === 'function') {
+        return removeCustomApisBySubscription(entry.url);
+    }
+    return 0;
 }
 
 function recordSubscriptionSync(key, ok, reason) {
@@ -303,18 +309,20 @@ async function syncSubscriptionNow(key) {
 function removeSubscriptionWithToast(key) {
     const entry = readSubscriptions().find(item => item.key === key);
     const name = entry ? entry.name : '这个订阅';
+    const sourceCount = entry ? customAPIs.filter(item => item.subUrl === entry.url).length : 0;
+    const detail = sourceCount > 0 ? `该订阅导入的 ${sourceCount} 个源也会一并删除。` : '这个订阅还没有导入任何源。';
     if (typeof showConfirmDialog !== 'function') {
         removeSubscription(key);
         return;
     }
     showConfirmDialog({
         title: '删除订阅',
-        message: `确定删除订阅「${name}」？已经导入的源不会被删除。`,
+        message: `确定删除订阅「${name}」？${detail}`,
         confirmText: '删除'
     }).then(ok => {
         if (!ok) return;
-        removeSubscription(key);
-        showToast('已移除订阅记录，已导入的源不受影响', 'info');
+        const removed = removeSubscription(key);
+        showToast(removed > 0 ? `已删除订阅，并移除 ${removed} 个导入的源` : '已删除订阅', removed > 0 ? 'success' : 'info');
     });
 }
 

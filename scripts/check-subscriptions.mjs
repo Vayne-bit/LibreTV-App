@@ -182,4 +182,59 @@ check('跳过原因汇总文案', () => {
   eq(summary, 'spider 源 3、直播源 2、超出上限 1');
 });
 
+// ---- 删订阅清理自定义源：验证按 subUrl 批量删除 + selectedAPIs 索引重排 ----
+const apiSource = readFileSync(join(root, 'public', 'js', 'api_management.js'), 'utf8');
+function loadApiManagement(custom, selected) {
+  // api_management.js 是浏览器全局脚本，这里补最小替身；用字符串拼接注入，避免它自带的模板字符串冲突
+  const body = [
+    'let customAPIs = ' + JSON.stringify(custom) + ';',
+    'let selectedAPIs = ' + JSON.stringify(selected) + ';',
+    'const localStorage = { setItem() {}, getItem() { return null; } };',
+    'const document = { getElementById() { return null; }, querySelectorAll() { return []; } };',
+    apiSource,
+    'return { remove: removeCustomApisBySubscription, custom: () => customAPIs, selected: () => selectedAPIs };',
+  ].join('\n');
+  return new Function(body)();
+}
+
+check('删订阅：只删该订阅导入的源，其它源保留', () => {
+  const api = loadApiManagement(
+    [
+      { name: '手动', url: 'https://manual.com' },
+      { name: 'A', url: 'https://a.com', subUrl: 'https://sub.json' },
+      { name: 'B', url: 'https://b.com', subUrl: 'https://sub.json' },
+      { name: 'C', url: 'https://c.com', subUrl: 'https://other.json' },
+    ],
+    ['custom_0', 'custom_1', 'custom_2', 'custom_3', 'builtin_x']
+  );
+  eq(api.remove('https://sub.json'), 2);
+  eq(api.custom().map(a => a.name), ['手动', 'C']);
+});
+
+check('删订阅：selectedAPIs 丢掉被删项，后面的索引前移', () => {
+  const api = loadApiManagement(
+    [
+      { name: '手动', url: 'https://manual.com' },
+      { name: 'A', url: 'https://a.com', subUrl: 'https://sub.json' },
+      { name: 'B', url: 'https://b.com', subUrl: 'https://sub.json' },
+      { name: 'C', url: 'https://c.com', subUrl: 'https://other.json' },
+    ],
+    ['custom_0', 'custom_1', 'custom_3', 'builtin_x']
+  );
+  api.remove('https://sub.json');
+  // custom_1 被删；custom_3（C）前移两位变 custom_1
+  eq(api.selected(), ['custom_0', 'custom_1', 'builtin_x']);
+  eq(api.custom().length, 2);
+});
+
+check('删订阅：没有匹配的源时不动任何东西', () => {
+  const api = loadApiManagement(
+    [{ name: '手动', url: 'https://manual.com' }],
+    ['custom_0']
+  );
+  eq(api.remove('https://not-imported.json'), 0);
+  eq(api.custom().map(a => a.name), ['手动']);
+  eq(api.selected(), ['custom_0']);
+});
+
 console.log(`\n${passed} 项通过${process.exitCode ? '，有失败项' : ''}`);

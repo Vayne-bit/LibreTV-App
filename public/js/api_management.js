@@ -386,6 +386,32 @@ async function removeCustomApi(index) {
     if (typeof showToast === 'function') showToast('已移除自定义API: ' + apiName, 'info'); else console.log('Removed custom API: ' + apiName);
 }
 
+// 删除某个订阅导入的全部自定义源（按 subUrl 匹配），并把 selectedAPIs 里的 custom_N
+// 索引跟着重排，返回删掉的源数量。删订阅时调用，省得用户一条条手动清。
+function removeCustomApisBySubscription(subUrl) {
+    if (!subUrl) return 0;
+    const removedIndices = [];
+    customAPIs.forEach((api, index) => {
+        if (api.subUrl === subUrl) removedIndices.push(index); // customAPIs from app_globals.js
+    });
+    if (removedIndices.length === 0) return 0;
+    const removedSet = new Set(removedIndices);
+    customAPIs = customAPIs.filter((api, index) => !removedSet.has(index)); // customAPIs from app_globals.js
+    selectedAPIs = selectedAPIs.reduce((acc, id) => { // selectedAPIs from app_globals.js
+        if (id.startsWith('custom_')) {
+            const idx = parseInt(id.slice('custom_'.length), 10);
+            if (removedSet.has(idx)) return acc;
+            const shift = removedIndices.filter(r => r < idx).length;
+            acc.push('custom_' + (idx - shift));
+        } else {
+            acc.push(id);
+        }
+        return acc;
+    }, []);
+    persistCustomAPIs();
+    return removedIndices.length;
+}
+
 // 获取自定义API信息
 function getCustomApiInfo(customApiIndex) {
     const index = parseInt(customApiIndex);
