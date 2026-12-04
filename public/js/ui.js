@@ -618,6 +618,51 @@ function withButtonBusy(button, task) {
         });
 }
 
+// 全局加载遮罩：导入订阅、同步这类网络操作期间盖一层，鲸鱼尾巴动效 + 文案。
+// 用计数支持嵌套（外层已经盖住时内层再开一次不会提前关）。
+let globalLoadingCount = 0;
+function showGlobalLoading(text) {
+    globalLoadingCount += 1;
+    let el = document.getElementById('globalLoading');
+    if (!el) {
+        el = document.createElement('div');
+        el.id = 'globalLoading';
+        el.className = 'global-loading';
+        el.innerHTML = `
+            <div class="global-loading-box" role="status" aria-live="polite">
+                <span class="global-loading-ring" aria-hidden="true"></span>
+                <img class="global-loading-whale" src="image/whale.png" alt="">
+                <span class="global-loading-text"></span>
+            </div>`;
+        document.body.appendChild(el);
+    }
+    const textEl = el.querySelector('.global-loading-text');
+    if (textEl) textEl.textContent = text || '加载中…';
+    const whale = el.querySelector('.global-loading-whale');
+    if (whale && !whale.dataset.bound) {
+        whale.dataset.bound = '1';
+        const mark = () => el.classList.add('whale-ready');
+        if (whale.complete && whale.naturalWidth) mark();
+        whale.addEventListener('load', mark);
+    }
+    el.classList.add('show');
+}
+function hideGlobalLoading() {
+    globalLoadingCount = Math.max(0, globalLoadingCount - 1);
+    if (globalLoadingCount > 0) return;
+    const el = document.getElementById('globalLoading');
+    if (el) el.classList.remove('show');
+}
+// 包一层耗时操作：进入显示遮罩，结束后无论成功失败都关掉
+async function withGlobalLoading(task, text) {
+    showGlobalLoading(text);
+    try {
+        return await task();
+    } finally {
+        hideGlobalLoading();
+    }
+}
+
 // 清空观看历史
 function clearViewingHistory() {
     let history = [];

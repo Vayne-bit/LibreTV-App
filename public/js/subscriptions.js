@@ -7,11 +7,29 @@ const SUBSCRIPTION_SYNC_CONCURRENCY = 2;
 const SUBSCRIPTION_SYNC_START_DELAY_MS = 8000;
 const SUBSCRIPTION_SYNC_TICK_MS = 10 * 60 * 1000;
 
-// 设置页里展示的示例订阅：只是给用户一个能直接试的榜单，不自动导入
-const RECOMMENDED_SUBSCRIPTION = {
-    name: '影视源分类单（自动更新）',
-    url: 'https://raw.githubusercontent.com/Alexxu845/libretv-sources/main/sources.json'
-};
+// 设置页「推荐订阅」弹窗里的候选列表：第三方维护，只给说明和入口，不自动导入
+const RECOMMENDED_SUBSCRIPTIONS = [
+    {
+        name: '影视源分类单（自动更新）',
+        url: 'https://raw.githubusercontent.com/Alexxu845/libretv-sources/main/sources.json',
+        desc: '综合影视点播源，电影 / 剧集分类较全，维护者持续更新。默认最稳的一个。'
+    },
+    {
+        name: '短剧 + 影视 + 直播全量源',
+        url: 'https://raw.githubusercontent.com/rss1126/libretv-sources/main/libretv-sources.json',
+        desc: '短剧、影视、直播混在一起，点播源约 30 条；直播部分本应用会忽略。'
+    },
+    {
+        name: 'LibreTV 源清单（自建自动更新）',
+        url: 'https://raw.githubusercontent.com/erxuw196/libretv-sources/main/libretv-sources.json',
+        desc: '维护者自建、每天自动更新，40+ 条源，适合在默认源失效时补充。'
+    },
+    {
+        name: 'LibreTV 稳定源集合',
+        url: 'https://raw.githubusercontent.com/jwscankuLv/LibreTV-sources/main/sources.json',
+        desc: '精简的稳定源集合，约 17 条；数量少，胜在去重和筛过一轮。'
+    }
+];
 
 const subscriptionState = {
     syncing: false,
@@ -32,7 +50,6 @@ function writeSubscriptions(list) {
         localStorage.setItem(SUBSCRIPTION_STORAGE_KEY, JSON.stringify(list));
     } catch (e) { /* 存储失败不影响当前会话 */ }
     renderSubscriptionsList();
-    updateSubscriptionExampleVisibility();
 }
 
 function upsertSubscription(url, name) {
@@ -110,8 +127,37 @@ function subscriptionErrorText(e, fallback) {
     return fallback || '未知错误';
 }
 
-// 拉取订阅文本
+// GitHub raw 在国内经常抖，失败时自动换国内镜像重试（gh-proxy / jsDelivr）
+function subscriptionMirrorUrls(url) {
+    const list = [];
+    try {
+        const parsed = new URL(url);
+        if (parsed.hostname === 'raw.githubusercontent.com') {
+            list.push('https://gh-proxy.com/' + url);
+            const parts = parsed.pathname.split('/').filter(Boolean);
+            if (parts.length >= 4) {
+                const [owner, repo, branch, ...rest] = parts;
+                list.push(`https://cdn.jsdelivr.net/gh/${owner}/${repo}@${branch}/${rest.join('/')}`);
+            }
+        }
+    } catch (e) { /* 非标准 URL 不套镜像 */ }
+    return list;
+}
+
+// 先直连，失败再按顺序试镜像；全部失败才抛最后一个错误
 async function fetchSubscriptionText(url) {
+    let lastError;
+    for (const candidate of [url, ...subscriptionMirrorUrls(url)]) {
+        try {
+            return await fetchSubscriptionTextOnce(candidate);
+        } catch (e) {
+            lastError = e;
+        }
+    }
+    throw lastError;
+}
+
+async function fetchSubscriptionTextOnce(url) {
     // 浏览器预览 / Docker 版没有 Rust 通道，退回 fetch，保证订阅功能在两种形态下都能用
     if (typeof isTauriApp !== 'function' || !isTauriApp()) {
         const controller = typeof AbortController === 'function' ? new AbortController() : null;
@@ -256,19 +302,23 @@ function subscriptionTimeAgo(ts) {
         : `${Math.max(1, Math.round((Date.now() - ts) / 60000))} 分钟前`;
 }
 
+function subscriptionRefreshOptionLabel(days) {
+    return days > 0 ? `每 ${days} 天` : '关闭';
+}
+
 function renderSubscriptionsList() {
     const container = document.getElementById('subscriptionsList');
     if (!container) return;
     const list = readSubscriptions();
     if (list.length === 0) {
-        container.innerHTML = '<p class="text-xs text-gray-500 text-center my-2">还没有订阅</p>';
+        container.innerHTML = '<p class="subscription-empty">还没有订阅，可以粘贴链接，或点右上角「推荐订阅」挑一个</p>';
         return;
     }
     container.innerHTML = list.map(entry => {
         const pausedTag = entry.paused ? '<span class="subscription-paused">已暂停</span>' : '';
         const failText = entry.failStreak > 0 ? ` · 连续失败 ${entry.failStreak} 次` : '';
         const optionList = SUBSCRIPTION_REFRESH_OPTIONS.map(days =>
-            `<option value="${days}"${days === entry.refreshDays ? ' selected' : ''}>${escapeHtml(subscriptionRefreshLabel(days))}</option>`
+            `<option value="${days}"${days === entry.refreshDays ? ' selected' : ''}>${escapeHtml(subscriptionRefreshOptionLabel(days))}</option>`
         ).join('');
         // 失败原因直接摊在列表里，用户反馈时能复制，不用靠「同步失败」四个字猜
         const errorLine = entry.lastError
@@ -278,14 +328,19 @@ function renderSubscriptionsList() {
             <div class="subscription-item">
                 <div class="subscription-info">
                     <div class="subscription-name">${escapeHtml(entry.name)}${pausedTag}</div>
-                    <div class="subscription-url">${escapeHtml(entry.url)}</div>
+                    <div class="subscription-url" title="${escapeHtml(entry.url)}">${escapeHtml(entry.url)}</div>
                     <div class="subscription-meta">上次同步：${escapeHtml(subscriptionTimeAgo(entry.lastSyncedAt))}${escapeHtml(failText)}</div>
                     ${errorLine}
                 </div>
                 <div class="subscription-actions">
-                    <select data-sub-refresh="${escapeHtml(entry.key)}" aria-label="刷新周期">${optionList}</select>
-                    <button type="button" class="btn-secondary" data-sync-key="${escapeHtml(entry.key)}">立即同步</button>
-                    <button type="button" class="btn-danger btn-secondary" data-remove-key="${escapeHtml(entry.key)}">删除</button>
+                    <label class="subscription-refresh">
+                        <span>自动刷新</span>
+                        <select data-sub-refresh="${escapeHtml(entry.key)}" aria-label="自动刷新周期">${optionList}</select>
+                    </label>
+                    <button type="button" class="btn-secondary subscription-sync" data-sync-key="${escapeHtml(entry.key)}">同步</button>
+                    <button type="button" class="subscription-remove" data-remove-key="${escapeHtml(entry.key)}" aria-label="删除订阅 ${escapeHtml(entry.name)}" title="删除订阅">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                    </button>
                 </div>
             </div>
         `;
@@ -301,16 +356,25 @@ async function importSubscriptionFromUrl(explicitUrl) {
         return;
     }
     try {
-        const text = await fetchSubscriptionText(url);
-        applySubscriptionText(text, url);
+        const run = async () => {
+            const text = await fetchSubscriptionText(url);
+            applySubscriptionText(text, url);
+        };
+        if (typeof withGlobalLoading === 'function') await withGlobalLoading(run, '正在导入订阅…');
+        else await run();
         if (!fromExample && input) input.value = '';
+        return true;
     } catch (e) {
         showToast(`订阅导入失败：${subscriptionErrorText(e)}`, 'error');
+        return false;
     }
 }
 
 async function syncSubscriptionNow(key) {
-    const ok = await syncSubscription(key);
+    const run = () => syncSubscription(key);
+    const ok = typeof withGlobalLoading === 'function'
+        ? await withGlobalLoading(run, '正在同步订阅…')
+        : await run();
     const entry = readSubscriptions().find(item => item.key === key);
     if (ok) showToast(`已同步 ${entry ? entry.name : '订阅'}`, 'success');
     else if (entry && entry.paused) showToast(`同步失败，已连续失败 ${SUBSCRIPTION_FAIL_THRESHOLD} 次，自动暂停`, 'error');
@@ -337,12 +401,57 @@ function removeSubscriptionWithToast(key) {
     });
 }
 
-// 示例订阅一旦导入，就把示例那一行收起来；删除订阅后它自然又会出现
-function updateSubscriptionExampleVisibility() {
-    const example = document.getElementById('subscriptionExample');
-    if (!example) return;
-    const imported = readSubscriptions().some(item => item.url === RECOMMENDED_SUBSCRIPTION.url);
-    example.classList.toggle('hidden', imported);
+// 推荐订阅弹窗：说明每个列表是干什么的，用户按需导入，不自动全部导入
+function openSubscriptionPicker() {
+    let modal = document.getElementById('subscriptionPickerModal');
+    if (modal) modal.remove();
+    const importedUrls = new Set(readSubscriptions().map(item => item.url));
+    modal = document.createElement('div');
+    modal.id = 'subscriptionPickerModal';
+    modal.className = 'fixed inset-0 bg-black bg-opacity-75 flex items-center justify-center z-50';
+    modal.innerHTML = `
+        <div class="subscription-picker" role="dialog" aria-modal="true" aria-label="推荐订阅">
+            <div class="subscription-picker-head">
+                <h3 class="subscription-picker-title">推荐订阅</h3>
+                <button type="button" class="subscription-picker-close" data-picker-close aria-label="关闭">×</button>
+            </div>
+            <p class="subscription-picker-hint">第三方维护的源列表，可用性会随时间变化。按需要挑一个导入，导入后源会自动加入自定义源并勾选；不点不会导。</p>
+            <div class="subscription-picker-list">
+                ${RECOMMENDED_SUBSCRIPTIONS.map((item, i) => {
+                    const imported = importedUrls.has(item.url);
+                    return `<div class="subscription-picker-item">
+                        <div class="subscription-picker-info">
+                            <div class="subscription-picker-name">${escapeHtml(item.name)}</div>
+                            <div class="subscription-picker-desc">${escapeHtml(item.desc)}</div>
+                            <div class="subscription-picker-url" title="${escapeHtml(item.url)}">${escapeHtml(item.url)}</div>
+                        </div>
+                        <button type="button" class="btn-secondary" data-picker-import="${i}"${imported ? ' disabled' : ''}>${imported ? '已导入' : '导入'}</button>
+                    </div>`;
+                }).join('')}
+            </div>
+        </div>`;
+    modal.addEventListener('click', event => {
+        if (event.target === modal) modal.remove();
+    });
+    modal.querySelector('[data-picker-close]')?.addEventListener('click', () => modal.remove());
+    modal.querySelectorAll('[data-picker-import]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const item = RECOMMENDED_SUBSCRIPTIONS[Number(btn.dataset.pickerImport)];
+            if (!item) return;
+            btn.disabled = true;
+            btn.textContent = '导入中…';
+            importSubscriptionFromUrl(item.url).then(ok => {
+                if (ok) {
+                    btn.textContent = '已导入';
+                } else {
+                    btn.disabled = false;
+                    btn.textContent = '重试';
+                }
+            });
+        });
+    });
+    document.body.appendChild(modal);
+    modal.querySelector('[data-picker-close]')?.focus();
 }
 
 function exportSourceListFromSettings() {
@@ -367,8 +476,8 @@ function exportSourceListFromSettings() {
 function setupSubscriptionEvents() {
     const importBtn = document.getElementById('subscriptionImportBtn');
     if (importBtn) importBtn.addEventListener('click', () => importSubscriptionFromUrl());
-    const exampleBtn = document.getElementById('subscriptionExampleBtn');
-    if (exampleBtn) exampleBtn.addEventListener('click', () => importSubscriptionFromUrl(RECOMMENDED_SUBSCRIPTION.url));
+    const recommendBtn = document.getElementById('subscriptionRecommendBtn');
+    if (recommendBtn) recommendBtn.addEventListener('click', openSubscriptionPicker);
     const urlInput = document.getElementById('subscriptionUrlInput');
     if (urlInput) {
         urlInput.addEventListener('keydown', event => {
@@ -397,7 +506,6 @@ function initSubscriptions() {
     if (subscriptionState.inited) return;
     subscriptionState.inited = true;
     renderSubscriptionsList();
-    updateSubscriptionExampleVisibility();
     setupSubscriptionEvents();
     scheduleSubscriptionSync();
 }

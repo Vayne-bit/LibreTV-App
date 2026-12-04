@@ -80,7 +80,9 @@ async function searchSingleSource(apiId, query, token) {
         }
     } catch (error) {
         if (token !== searchState.token) return;
-        const message = error && error.message ? error.message : String(error);
+        // Tauri 的 make_http_request 失败返回 { error, details } 对象，String() 会变成 [object Object]
+        const message = error && error.message ? error.message
+            : (error && error.error ? (error.details ? `${error.error}：${error.details}` : error.error) : '请求失败');
         markSourceFailed(apiId, api.name, /timeout|超时/i.test(message) ? '超时' : message);
         console.warn(`API ${apiId} 搜索失败:`, message);
     }

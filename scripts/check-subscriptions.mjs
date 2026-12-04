@@ -261,7 +261,7 @@ check('多选删除：越界/重复索引忽略，不存在时不改', () => {
 // ---- 订阅错误文案：Tauri 的 {error,details} 拒绝对象不能再显示成 [object Object] ----
 const subsSource = readFileSync(join(root, 'public', 'js', 'subscriptions.js'), 'utf8');
 function loadSubscriptions() {
-  return new Function(subsSource + '\nreturn { errText: subscriptionErrorText };')();
+  return new Function(subsSource + '\nreturn { errText: subscriptionErrorText, mirrorUrls: subscriptionMirrorUrls };')();
 }
 
 check('订阅错误文案：Tauri 的 {error,details} 对象转成可读文字', () => {
@@ -272,6 +272,16 @@ check('订阅错误文案：Tauri 的 {error,details} 对象转成可读文字',
   eq(s.errText('纯字符串'), '纯字符串');
   eq(s.errText(null), '未知错误');
   eq(s.errText({}), '未知错误');
+});
+
+check('镜像兜底：GitHub raw 生成 gh-proxy / jsDelivr，普通地址不套镜像', () => {
+  const s = loadSubscriptions();
+  const raw = 'https://raw.githubusercontent.com/Alexxu845/libretv-sources/main/sources.json';
+  eq(s.mirrorUrls(raw), [
+    'https://gh-proxy.com/' + raw,
+    'https://cdn.jsdelivr.net/gh/Alexxu845/libretv-sources@main/sources.json',
+  ]);
+  eq(s.mirrorUrls('https://example.com/sources.json'), []);
 });
 
 console.log(`\n${passed} 项通过${process.exitCode ? '，有失败项' : ''}`);

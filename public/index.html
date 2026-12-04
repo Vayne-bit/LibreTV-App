@@ -196,21 +196,17 @@
                     </div>
 
                     <div class="settings-card">
-                        <div class="settings-card-title">数据源订阅</div>
-                        <p class="settings-hint">支持 LibreTV-SourceList 与 TVBOX，自动识别格式</p>
+                        <div class="settings-card-title flex items-center justify-between">
+                            <span>数据源订阅</span>
+                            <button type="button" id="subscriptionRecommendBtn" class="btn-secondary" style="min-height:32px;padding:0 12px;font-size:13px">推荐订阅</button>
+                        </div>
+                        <p class="settings-hint">支持 LibreTV-SourceList 与 TVBOX，自动识别格式。导入的源会自动加入上面的自定义源并勾选。</p>
                         <div class="subscription-input-row">
                             <input type="text" id="subscriptionUrlInput" placeholder="https://example.com/sources.json" autocomplete="off">
                             <button type="button" id="subscriptionImportBtn" class="btn-primary" style="min-height:34px">订阅</button>
                         </div>
-                        <div id="subscriptionExample" class="subscription-example">
-                            <div class="subscription-example-info">
-                                <span class="subscription-example-name">影视源分类单（自动更新）</span>
-                                <span class="subscription-example-url">raw.githubusercontent.com/Alexxu845/libretv-sources</span>
-                            </div>
-                            <button type="button" id="subscriptionExampleBtn" class="btn-secondary">导入这个</button>
-                        </div>
                         <div id="subscriptionsList" class="max-h-48 overflow-y-auto"></div>
-                        <p class="settings-hint">订阅的源会自动加入上面的自定义源并勾选。订阅源越多，聚合搜索越慢。</p>
+                        <p class="settings-hint">订阅源越多，聚合搜索越慢；不用的订阅可以随时删除。</p>
                         <div class="settings-actions">
                             <button type="button" onclick="exportSourceListFromSettings()" class="btn-secondary">导出源列表</button>
                         </div>
@@ -330,8 +326,8 @@
                     <div class="settings-card">
                         <div class="settings-card-title">数据</div>
                         <div class="settings-buttons">
-                            <button type="button" onclick="withButtonBusy(this, importConfig)" class="btn-secondary">导入配置</button>
-                            <button type="button" onclick="withButtonBusy(this, exportConfig)" class="btn-secondary">导出配置</button>
+                            <button type="button" onclick="withGlobalLoading(() => withButtonBusy(this, importConfig), '正在导入配置…')" class="btn-secondary">导入配置</button>
+                            <button type="button" onclick="withGlobalLoading(() => withButtonBusy(this, exportConfig), '正在导出配置…')" class="btn-secondary">导出配置</button>
                             <button type="button" onclick="clearLocalStorage()" class="btn-danger btn-secondary">清除本地数据</button>
                         </div>
                     </div>
