@@ -258,4 +258,20 @@ check('多选删除：越界/重复索引忽略，不存在时不改', () => {
   eq(api.selected(), []);
 });
 
+// ---- 订阅错误文案：Tauri 的 {error,details} 拒绝对象不能再显示成 [object Object] ----
+const subsSource = readFileSync(join(root, 'public', 'js', 'subscriptions.js'), 'utf8');
+function loadSubscriptions() {
+  return new Function(subsSource + '\nreturn { errText: subscriptionErrorText };')();
+}
+
+check('订阅错误文案：Tauri 的 {error,details} 对象转成可读文字', () => {
+  const s = loadSubscriptions();
+  eq(s.errText({ error: 'Connection error', details: 'dns error' }), 'Connection error：dns error');
+  eq(s.errText({ error: 'Request timed out' }), 'Request timed out');
+  eq(s.errText(new Error('HTTP 500')), 'HTTP 500');
+  eq(s.errText('纯字符串'), '纯字符串');
+  eq(s.errText(null), '未知错误');
+  eq(s.errText({}), '未知错误');
+});
+
 console.log(`\n${passed} 项通过${process.exitCode ? '，有失败项' : ''}`);

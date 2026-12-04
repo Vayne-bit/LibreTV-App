@@ -99,6 +99,17 @@ function recordSubscriptionSync(key, ok, reason) {
     writeSubscriptions(list);
 }
 
+// Tauri 的 make_http_request 失败时 reject 的是 { error, details } 对象而不是 Error，
+// 直接 String() 会变成 "[object Object]"。统一抽成可读文案，顺带带上 details。
+function subscriptionErrorText(e, fallback) {
+    if (typeof e === 'string' && e.trim()) return e.trim();
+    if (e && typeof e.message === 'string' && e.message.trim()) return e.message;
+    if (e && typeof e.error === 'string' && e.error.trim()) {
+        return e.details ? `${e.error}：${e.details}` : e.error;
+    }
+    return fallback || '未知错误';
+}
+
 // 拉取订阅文本
 async function fetchSubscriptionText(url) {
     // 浏览器预览 / Docker 版没有 Rust 通道，退回 fetch，保证订阅功能在两种形态下都能用
@@ -112,7 +123,7 @@ async function fetchSubscriptionText(url) {
             if (!body.trim()) throw new Error('订阅内容为空');
             return body;
         } catch (e) {
-            const message = e && e.message ? e.message : String(e);
+            const message = subscriptionErrorText(e);
             throw new Error(/abort/i.test(message) ? `请求超时（${SUBSCRIPTION_SYNC_TIMEOUT_SECS} 秒）` : message);
         } finally {
             clearTimeout(timer);
@@ -131,7 +142,7 @@ async function fetchSubscriptionText(url) {
         });
     } catch (e) {
         // 超时、DNS、TLS、被墙都走到这里，原始错误信息要留着给用户反馈用
-        const message = e && e.message ? e.message : String(e);
+        const message = subscriptionErrorText(e);
         throw new Error(/timeout|timed out|超时/i.test(message) ? `请求超时（${SUBSCRIPTION_SYNC_TIMEOUT_SECS} 秒）` : message);
     }
     if (!(response && response.status >= 200 && response.status < 300)) {
@@ -191,7 +202,7 @@ async function syncSubscription(key) {
         if (parsed.name && parsed.name !== entry.name) updateSubscription(key, { name: parsed.name });
         return true;
     } catch (e) {
-        recordSubscriptionSync(key, false, e && e.message ? e.message : '未知错误');
+        recordSubscriptionSync(key, false, subscriptionErrorText(e));
         return false;
     }
 }
@@ -294,7 +305,7 @@ async function importSubscriptionFromUrl(explicitUrl) {
         applySubscriptionText(text, url);
         if (!fromExample && input) input.value = '';
     } catch (e) {
-        showToast(`订阅导入失败：${e && e.message ? e.message : '未知错误'}`, 'error');
+        showToast(`订阅导入失败：${subscriptionErrorText(e)}`, 'error');
     }
 }
 

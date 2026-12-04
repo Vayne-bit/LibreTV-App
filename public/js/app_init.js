@@ -1,12 +1,15 @@
 // Function to initialize the application after Tauri APIs are ready
 function initializeApp() {
     if (!localStorage.getItem('hasInitializedDefaults')) {
-        selectedAPIs = ["tyyszy", "xiaomaomi", "bfzy", "dyttzy", "ruyi"];
+        selectedAPIs = defaultSelectedAPIs();
         localStorage.setItem('selectedAPIs', JSON.stringify(selectedAPIs));
         localStorage.setItem('yellowFilterEnabled', 'true');
         localStorage.setItem(PLAYER_CONFIG.adFilteringStorage, 'true');
         localStorage.setItem('doubanEnabled', 'true');
         localStorage.setItem('hasInitializedDefaults', 'true');
+    } else {
+        // 老用户若仍停在旧的五个默认源（没自己改过），升级为默认全选
+        expandLegacyDefaultSelection();
     }
 
     initAPICheckboxes();
