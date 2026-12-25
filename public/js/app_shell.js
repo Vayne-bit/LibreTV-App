@@ -51,6 +51,7 @@ function renderRoute() {
     document.querySelectorAll('#bottomNav .nav-item, #sideRail .nav-item').forEach(item => {
         item.classList.toggle('active', item.dataset.page === navPage);
     });
+    updateTopNav(route);
     if (route.page !== 'home' && typeof stopBannerTimer === 'function') stopBannerTimer();
 
     switch (route.page) {
@@ -192,6 +193,7 @@ function setupShellEvents() {
     document.querySelectorAll('#bottomNav .nav-item, #sideRail .nav-item').forEach(item => {
         item.addEventListener('click', () => navigateToPage(item.dataset.page));
     });
+    initTopNav();
 
     document.addEventListener('click', (e) => {
         const card = e.target.closest('[data-card]');
@@ -235,4 +237,71 @@ function initAppShell() {
     shellState.navStack = [window.location.hash || '#home'];
     renderRoute();
     shellState.initialized = true;
+}
+
+// ============ 大屏顶部横向导航（≥960px 显示，手机端 CSS 隐藏） ============
+
+function renderTopNav() {
+    const links = document.getElementById('topNavLinks');
+    if (!links || links.dataset.ready) return;
+    const channels = typeof HOME_CHANNELS !== 'undefined' ? HOME_CHANNELS : [{ key: 'recommend', label: '推荐' }];
+    links.innerHTML = channels.map(c =>
+        `<button type="button" data-top-channel="${c.key}">${c.label === '推荐' ? '首页' : c.label}</button>`
+    ).join('') + '<button type="button" data-top-page="history">我的</button>';
+    links.dataset.ready = '1';
+}
+
+function updateTopNav(route) {
+    renderTopNav();
+    const links = document.getElementById('topNavLinks');
+    if (links) {
+        links.querySelectorAll('button').forEach(btn => {
+            let active = false;
+            if (btn.dataset.topChannel) {
+                active = route.page === 'home' && (route.sub || 'recommend') === btn.dataset.topChannel;
+            } else if (btn.dataset.topPage) {
+                active = route.page === btn.dataset.topPage;
+            }
+            btn.classList.toggle('active', active);
+        });
+    }
+    const settingsBtn = document.querySelector('[data-top-settings]');
+    if (settingsBtn) settingsBtn.classList.toggle('active', route.page === 'settings');
+    const topInput = document.getElementById('topSearchInput');
+    if (topInput) {
+        if (route.page === 'search') topInput.value = route.params.get('q') || '';
+        else if (document.activeElement !== topInput) topInput.value = '';
+    }
+}
+
+function initTopNav() {
+    renderTopNav();
+    const links = document.getElementById('topNavLinks');
+    links?.addEventListener('click', (e) => {
+        const btn = e.target.closest('button');
+        if (!btn) return;
+        if (btn.dataset.topChannel) {
+            const key = btn.dataset.topChannel;
+            replaceHash(key === 'recommend' ? '#home' : `#home/${key}`);
+        } else if (btn.dataset.topPage) {
+            navigateToPage(btn.dataset.topPage);
+        }
+    });
+    document.querySelector('[data-top-settings]')?.addEventListener('click', () => navigateToPage('settings'));
+    const topInput = document.getElementById('topSearchInput');
+    topInput?.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter') return;
+        const q = topInput.value.trim();
+        if (!q) return;
+        window.location.hash = `#search?q=${encodeURIComponent(q)}`;
+        topInput.blur();
+    });
+    document.addEventListener('keydown', (e) => {
+        if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'k') return;
+        // Ctrl+K 只给大屏（桌面 / 平板横屏）用，手机上没意义
+        if (!window.matchMedia || !window.matchMedia('(min-width: 960px)').matches) return;
+        e.preventDefault();
+        topInput?.focus();
+        topInput?.select();
+    });
 }

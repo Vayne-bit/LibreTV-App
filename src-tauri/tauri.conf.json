@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "LibreTV",
+  "productName": "JikanTV",
   "version": "1.3.10",
   "identifier": "com.libretv.app",
   "build": {
@@ -10,7 +10,7 @@
   "app": {
     "windows": [
       {
-        "title": "LibreTV",
+        "title": "即看",
         "width": 1280,
         "height": 800,
         "minWidth": 360,

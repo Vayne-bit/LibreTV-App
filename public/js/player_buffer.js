@@ -52,6 +52,7 @@ const bufferState = {
     suggested: false,
     switches: 0,
     lastSwitchAt: 0,
+    successMark: '',
     // 卡顿到底发生在哪一刻：诊断里只报「近 1 分钟几次」看不出规律，
     // 记下缓冲最低点和卡顿最密集的那一分钟，才能判断是片源问题还是某个时间点的问题
     minAhead: -1,
@@ -214,16 +215,32 @@ function shouldSwitchForStall() {
     return estimate < bitrate * 1.05;
 }
 
+function switchIntelContext() {
+    const info = typeof getCurrentVideoInfo === 'function' ? (getCurrentVideoInfo() || {}) : {};
+    return {
+        title: (typeof currentVideoTitle === 'string' ? currentVideoTitle : '') || info.title || '',
+        episodeIndex: typeof currentEpisodeIndex === 'number' ? currentEpisodeIndex : 0,
+        sourceCode: info.sourceCode || ''
+    };
+}
+
 function switchSourceForStall() {
     const now = Date.now();
-    if (bufferState.switches >= BUFFER_STALL_SWITCH_MAX) return false;
-    if (now - bufferState.lastSwitchAt < BUFFER_STALL_SWITCH_COOLDOWN_MS) return false;
-    if (!shouldSwitchForStall()) return false;
+    const ctx = switchIntelContext();
+    // 换源预算交给 SwitchIntel：每集上限 + 两次自动换源最小间隔；没有该模块时退回旧规则
+    const allowed = typeof SwitchIntel !== 'undefined' && SwitchIntel
+        ? SwitchIntel.evaluateAutoSwitch({ title: ctx.title, episodeIndex: ctx.episodeIndex, now }).allowed
+        : bufferState.switches < BUFFER_STALL_SWITCH_MAX && now - bufferState.lastSwitchAt >= BUFFER_STALL_SWITCH_COOLDOWN_MS;
+    if (!allowed || !shouldSwitchForStall()) return false;
     bufferState.lastSwitchAt = now;
     bufferState.switches += 1;
     // 换源后是新的片源，卡顿计数从头算，否则换过去立刻又触发一次
     bufferState.stalls = [];
     bufferState.suggested = false;
+    if (typeof SwitchIntel !== 'undefined' && SwitchIntel) {
+        SwitchIntel.recordAutoSwitch({ title: ctx.title, episodeIndex: ctx.episodeIndex, now, sourceCode: ctx.sourceCode });
+        SwitchIntel.recordFailure(ctx.sourceCode, 'stall', { title: ctx.title, episodeIndex: ctx.episodeIndex, now });
+    }
     try {
         autoRelinkAndPlay({ reason: 'stall' });
     } catch (e) {
@@ -257,6 +274,10 @@ function recordStall() {
     }
     // 提示之后还在继续卡，说明降档也救不回来（或本来就没有档可降），换源
     if (bufferState.stalls.length >= BUFFER_STALL_SWITCH_COUNT) switchSourceForStall();
+    if (typeof SwitchIntel !== 'undefined' && SwitchIntel) {
+        const ctx = switchIntelContext();
+        SwitchIntel.addStall(ctx.sourceCode, { title: ctx.title, episodeIndex: ctx.episodeIndex }, 1, now);
+    }
     writePlayerStats();
 }
 
@@ -417,6 +438,17 @@ function setupPlayerBuffer(instance) {
     instance.on('video:playing', () => {
         bufferState.lastTickAt = Date.now();
         if (instance.video) bufferState.lastTime = instance.video.currentTime || 0;
+        // 起播成功：记一次源健康（同一集同一地址只记一次，暂停再播不重复加成功数）
+        if (typeof SwitchIntel !== 'undefined' && SwitchIntel) {
+            const ctx = switchIntelContext();
+            const mark = (typeof currentVideoUrl === 'string' ? currentVideoUrl : '') + '@' + ctx.episodeIndex;
+            if (bufferState.successMark !== mark) {
+                bufferState.successMark = mark;
+                const h = instance.video && instance.video.videoHeight ? instance.video.videoHeight : 0;
+                const qualityRank = h >= 2000 ? 4 : h >= 1000 ? 3 : h >= 700 ? 2 : h > 0 ? 1 : null;
+                SwitchIntel.recordSuccess(ctx.sourceCode, { title: ctx.title, episodeIndex: ctx.episodeIndex, qualityRank, now: Date.now() });
+            }
+        }
     });
 
     instance.on('video:ended', () => {
@@ -441,7 +473,14 @@ function setupPlayerBuffer(instance) {
     });
 
     clearInterval(bufferState.statsTimer);
-    bufferState.statsTimer = setInterval(writePlayerStats, PLAYER_STATS_INTERVAL_MS);
+    bufferState.statsTimer = setInterval(() => {
+        writePlayerStats();
+        // 只在真正播放时累加播放时长，稳定性分母才有意义
+        if (typeof SwitchIntel !== 'undefined' && SwitchIntel && instance.video && !instance.video.paused) {
+            const ctx = switchIntelContext();
+            SwitchIntel.addPlayTime(ctx.sourceCode, { title: ctx.title, episodeIndex: ctx.episodeIndex }, PLAYER_STATS_INTERVAL_MS / 1000, Date.now());
+        }
+    }, PLAYER_STATS_INTERVAL_MS);
     writePlayerStats();
 }
 

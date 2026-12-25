@@ -33,7 +33,7 @@ function updateEpisodeInfo() {
         const sourceName = new URLSearchParams(window.location.search).get('source') || getCurrentVideoInfo().sourceName || '';
         subtitle.textContent = [currentEpisodes.length > 1 ? label : '', sourceName].filter(Boolean).join(' · ');
     }
-    document.title = `${currentVideoTitle}${currentEpisodes.length > 1 ? ' ' + label : ''} - LibreTV`;
+    document.title = `${currentVideoTitle}${currentEpisodes.length > 1 ? ' ' + label : ''} - 即看`;
 }
 
 function updateButtonStates() {
@@ -166,19 +166,51 @@ function updateOrderButton() {
     if (orderText) orderText.textContent = episodesReversed ? '倒序' : '正序';
 }
 
+// 播放页简介：先渲染采集站字段，异步补豆瓣评分/简介/导演/主演（拿不到就保持原样）
+let introDoubanState = { title: '', loading: false, data: null };
+
+function introDoubanKind(data) {
+    const type = String((data && data.type) || '');
+    if (/剧|综艺|动漫|动画/.test(type)) return 'tv';
+    if (/电影|片/.test(type)) return 'movie';
+    return '';
+}
+
+function currentIntroData() {
+    const info = getCurrentVideoInfo();
+    return !info.title || info.title === currentVideoTitle ? info : {};
+}
+
 function renderIntro() {
     const container = document.getElementById('introContent');
     if (!container) return;
-    const info = getCurrentVideoInfo();
-    const sameVideo = !info.title || info.title === currentVideoTitle;
-    const data = sameVideo ? info : {};
-    const meta = [data.type, data.year, data.area].filter(Boolean).join(' · ');
+    if (introDoubanState.title && introDoubanState.title !== currentVideoTitle) {
+        introDoubanState = { title: '', loading: false, data: null };
+    }
+    const data = currentIntroData();
+    const douban = introDoubanState.title === currentVideoTitle ? introDoubanState.data : null;
+    renderIntroHtml(data, douban);
+    loadIntroDouban(data);
+}
+
+function renderIntroHtml(data, douban) {
+    const container = document.getElementById('introContent');
+    if (!container) return;
+    const meta = douban
+        ? [douban.year, ...douban.countries, ...douban.genres].filter(Boolean).join(' · ')
+        : [data.type, data.year, data.area].filter(Boolean).join(' · ');
+    const directors = (douban && douban.directors && douban.directors.length ? douban.directors.join(' / ') : data.director) || '';
+    const actors = (douban && douban.actors && douban.actors.length ? douban.actors.join(' / ') : data.actor) || '';
     const rows = [
-        ['导演', data.director],
-        ['主演', data.actor],
+        ['导演', directors],
+        ['主演', actors],
         ['状态', data.remarks],
         ['来源', new URLSearchParams(window.location.search).get('source') || data.sourceName]
     ].filter(([, value]) => value);
+    const desc = (douban && douban.intro) || stripHtml(data.desc || '');
+    const rate = douban && douban.rate > 0
+        ? `<div class="intro-rating"><b>${douban.rate.toFixed(1)}</b><span>豆瓣评分${douban.ratingCount ? ` · ${douban.ratingCount} 人评价` : ''}</span></div>`
+        : '';
     const cover = data.cover || localStorage.getItem('currentVideoCover') || '';
 
     container.innerHTML = `
@@ -187,10 +219,27 @@ function renderIntro() {
             <div class="intro-meta">
                 <h2 class="intro-title">${escapeHtml(currentVideoTitle)}</h2>
                 ${meta ? `<p class="intro-sub">${escapeHtml(meta)}</p>` : ''}
+                ${rate}
                 ${rows.map(([k, v]) => `<p class="intro-row"><span>${k}</span>${escapeHtml(v)}</p>`).join('')}
             </div>
         </div>
-        <p class="intro-desc">${escapeHtml(stripHtml(data.desc || '')) || '暂无简介'}</p>`;
+        <p class="intro-desc">${escapeHtml(desc) || '暂无简介'}</p>`;
+}
+
+async function loadIntroDouban(data) {
+    if (typeof fetchDoubanEnrichment !== 'function' || !currentVideoTitle) return;
+    if (introDoubanState.title === currentVideoTitle || introDoubanState.loading) return;
+    const title = currentVideoTitle;
+    introDoubanState = { title, loading: true, data: null };
+    let result = null;
+    try {
+        const episodeCount = typeof currentEpisodes !== 'undefined' && Array.isArray(currentEpisodes) ? currentEpisodes.length : 1;
+        result = await fetchDoubanEnrichment(title, data.year || '', introDoubanKind(data), episodeCount);
+    } catch (e) { result = null; }
+    if (currentVideoTitle !== title) return;
+    introDoubanState.loading = false;
+    introDoubanState.data = result;
+    if (result) renderIntroHtml(currentIntroData(), result);
 }
 
 function stripHtml(value) {

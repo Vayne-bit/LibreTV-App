@@ -3,3 +3,6 @@ contact_links:
   - name: 使用问题 / 安装问题
     url: https://github.com/Vayne-bit/LibreTV-App/blob/main/readme.md
     about: 安装、SmartScreen 提示、自定义视频源等常见问题先看 README
+  - name: Android TV 问题反馈
+    url: https://github.com/Vayne-bit/LibreTV-App/issues/new?template=tv_feedback.md
+    about: 电视端问题：拍一张诊断信息照片即可

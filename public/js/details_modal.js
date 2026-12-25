@@ -19,7 +19,8 @@ const detailState = {
     sources: [],
     sourceIndex: -1,
     sourcePicked: false,
-    autoPicked: false
+    autoPicked: false,
+    douban: null
 };
 
 function getSourceDisplayName(sourceCode) {
@@ -236,7 +237,8 @@ function showDetailSources(items, title) {
         })),
         sourceIndex: -1,
         sourcePicked: false,
-        autoPicked: false
+        autoPicked: false,
+        douban: null
     });
     renderDetailSkeleton(title);
     openDetailSheet();
@@ -290,6 +292,37 @@ function applyDetailSource(index) {
         ? Math.floor(detailState.watchedIndex / DETAIL_EPISODES_PER_GROUP) : 0;
     renderDetailContent();
     renderDetailResolution();
+    loadDetailDouban(detailState.token, source);
+}
+
+function detailDoubanHintKind(video) {
+    const type = String((video && (video.type_name || video.type)) || '');
+    if (/剧|综艺|动漫|动画/.test(type)) return 'tv';
+    if (/电影|片/.test(type)) return 'movie';
+    return '';
+}
+
+// 异步补豆瓣评分/简介/导演/主演；拿不到就保持采集站字段
+async function loadDetailDouban(token, source) {
+    const video = source && source.video;
+    if (!video || typeof fetchDoubanEnrichment !== 'function') return;
+    const title = video.vod_name || detailState.title || '';
+    const episodes = source.lines.reduce((max, l) => Math.max(max, (l.episodes || []).length), 0);
+    let data = null;
+    try {
+        data = await fetchDoubanEnrichment(title, video.vod_year || '', detailDoubanHintKind(video), episodes);
+    } catch (e) {
+        data = null;
+    }
+    if (!data || token !== detailState.token) return;
+    if (detailState.sourceIndex !== detailState.sources.indexOf(source)) return;
+    if (detailState.douban && detailState.douban.id === data.id) return;
+    detailState.douban = data;
+    const scroller = document.getElementById('modalContent');
+    const scrollTop = scroller ? scroller.scrollTop : 0;
+    renderDetailContent();
+    renderDetailResolution();
+    if (scroller) scroller.scrollTop = scrollTop;
 }
 
 function selectDetailSource(index) {
@@ -416,20 +449,33 @@ function renderDetailPending(source) {
 function renderDetailContent() {
     const video = detailState.video;
     const line = currentDetailLine();
+    const douban = detailState.douban;
     document.getElementById('modalTitle').textContent = detailSheetTitle();
 
-    const tags = [video.type_name, video.vod_year, video.vod_area, video.vod_lang].filter(Boolean);
-    const rows = [['状态', video.vod_remarks], ['导演', video.vod_director], ['主演', video.vod_actor]].filter(([, v]) => v);
-    const desc = stripDetailHtml(video.vod_content || video.vod_blurb || '');
+    const metaTags = douban
+        ? [douban.year, ...douban.countries, ...douban.genres]
+        : [video.type_name, video.vod_year, video.vod_area, video.vod_lang];
+    const tags = metaTags.filter((v, i, arr) => v && arr.indexOf(v) === i);
+    const directors = (douban && douban.directors && douban.directors.length ? douban.directors.join(' / ') : video.vod_director) || '';
+    const actors = (douban && douban.actors && douban.actors.length ? douban.actors.join(' / ') : video.vod_actor) || '';
+    const rows = [['状态', video.vod_remarks], ['导演', directors], ['主演', actors]].filter(([, v]) => v);
+    const desc = (douban && douban.intro) || stripDetailHtml(video.vod_content || video.vod_blurb || '');
+    const rateHtml = douban && douban.rate > 0
+        ? `<div class="detail-rating"><b>${douban.rate.toFixed(1)}</b><span>豆瓣评分${douban.ratingCount ? ` · ${douban.ratingCount} 人评价` : ''}</span></div>`
+        : '';
+    const heroBgSrc = (douban && douban.cover) || video.vod_pic || '';
+    const heroBg = heroBgSrc ? posterSrc(heroBgSrc, 'l') : '';
     const resumeIndex = detailState.watchedIndex >= 0 && detailState.watchedIndex < line.episodes.length ? detailState.watchedIndex : 0;
     const playLabel = detailState.watchedIndex >= 0 && line.episodes.length > 1
         ? `继续看 ${episodeDisplayName(line.episodes[resumeIndex], resumeIndex, line.episodes.length)}` : '立即播放';
 
     document.getElementById('modalContent').innerHTML = `
         <div class="detail-head">
+            ${heroBg ? `<div class="detail-hero-bg" style="background-image:url('${escapeHtml(heroBg)}')" aria-hidden="true"></div>` : ''}
             <div class="detail-poster">${posterImgHtml(video.vod_pic, detailState.title)}</div>
             <div class="detail-meta">
                 <div class="detail-title">${escapeHtml(detailState.title)}</div>
+                ${rateHtml}
                 <p id="detailResolution" class="detail-resolution hidden"></p>
                 ${tags.length ? `<div class="detail-tags">${tags.map(t => `<span>${escapeHtml(t)}</span>`).join('')}</div>` : ''}
                 ${rows.map(([k, v]) => `<p class="detail-row"><span>${k}</span>${escapeHtml(v)}</p>`).join('')}

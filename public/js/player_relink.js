@@ -65,6 +65,14 @@ function pickRelinkCandidate(candidates, targetIndex) {
         const gapA = Math.abs(a.episodes.length - (targetIndex + 1));
         const gapB = Math.abs(b.episodes.length - (targetIndex + 1));
         if (gapA !== gapB) return gapA - gapB;
+        // 集数一样时优先健康分高、没在冷却的源（参考 PandaTv 的健康度排序）
+        if (typeof SwitchIntel !== 'undefined' && SwitchIntel) {
+            const title = typeof currentVideoTitle === 'string' ? currentVideoTitle : '';
+            const ha = SwitchIntel.healthOf(a.source_code, { title, episodeIndex: targetIndex });
+            const hb = SwitchIntel.healthOf(b.source_code, { title, episodeIndex: targetIndex });
+            const healthOrder = SwitchIntel.compareVerdicts(ha, hb);
+            if (healthOrder !== 0) return healthOrder;
+        }
         return (a.ms || 0) - (b.ms || 0);
     });
     const best = pool[0];

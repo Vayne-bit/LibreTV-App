@@ -106,7 +106,7 @@ function appendSearchResults(sourceCode, sourceName, items) {
     const queryKey = normalizeVodTitle(searchState.query);
     // 用「以关键词开头」而不是 includes：「不可能的爱」里也含「可能的爱」，但它是另一部片
     const relevant = queryKey
-        ? items.filter(item => normalizeVodTitle(item.vod_name).startsWith(queryKey))
+        ? items.filter(item => searchTitleMatches(item.vod_name))
         : items;
     if (!relevant.length) return;
     let source = searchState.sources.find(s => s.code === sourceCode);
@@ -119,11 +119,36 @@ function appendSearchResults(sourceCode, sourceName, items) {
     renderSearchResults();
 }
 
+// 搜索词是纯字母/数字时，也按拼音首字母匹配（lbxx → 蜡笔小新）；中文关键词仍走原名包含
+function searchQueryLetters() {
+    const raw = String(searchState.query || '').trim();
+    return /^[a-z0-9]+$/i.test(raw) ? raw.toLowerCase() : '';
+}
+
+function searchTitleMatches(vodName) {
+    const titleKey = normalizeVodTitle(vodName);
+    const queryKey = normalizeVodTitle(searchState.query);
+    if (queryKey && titleKey.startsWith(queryKey)) return true;
+    const letters = searchQueryLetters();
+    if (!letters || typeof PinyinInitials === 'undefined') return false;
+    return PinyinInitials.matches(vodName, letters);
+}
+
 function searchRelevance(item) {
+    const rawQuery = String(searchState.query || '').trim();
     const name = (item.vod_name || '').trim();
-    if (name === searchState.query) return 0;
-    if (name.startsWith(searchState.query)) return 1;
-    if (name.includes(searchState.query)) return 2;
+    const letters = searchQueryLetters();
+    if (letters && typeof PinyinInitials !== 'undefined') {
+        const initials = PinyinInitials.of(name);
+        if (initials === letters) return 0;
+        if (initials.startsWith(letters)) return 1;
+        if (initials.includes(letters)) return 2;
+        if (normalizeVodTitle(name).startsWith(letters)) return 1;
+        return 3;
+    }
+    if (name === rawQuery) return 0;
+    if (name.startsWith(rawQuery)) return 1;
+    if (name.includes(rawQuery)) return 2;
     return 3;
 }
 

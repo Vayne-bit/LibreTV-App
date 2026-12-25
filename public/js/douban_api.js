@@ -246,3 +246,161 @@ function fetchDoubanTags() {
             }
         });
 }
+
+// ===== 豆瓣详情（rexxar v2）：评分 / 简介 / 导演 / 主演 =====
+// 采集站条目没有豆瓣 ID，只能按片名 + 年份在豆瓣搜索里匹配最像的条目；拿不到就返回 null，由调用方回退采集站字段。
+const DOUBAN_REXXAR_BASE = 'https://m.douban.com/rexxar/api/v2';
+const DOUBAN_DETAIL_CACHE_PREFIX = 'douban_detail_v2:';
+const DOUBAN_DETAIL_TTL_MS = 24 * 60 * 60 * 1000;
+const DOUBAN_MATCH_CACHE_PREFIX = 'douban_match_v2:';
+const DOUBAN_MATCH_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const DOUBAN_REXXAR_UA = 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Mobile Safari/537.36';
+const doubanDetailInflight = new Map();
+
+function readDoubanJsonCache(prefix, key, ttlMs) {
+    try {
+        const item = JSON.parse(localStorage.getItem(prefix + key) || 'null');
+        if (item && item.timestamp && Date.now() - item.timestamp < ttlMs) return item.data;
+    } catch (e) { /* ignore corrupted cache */ }
+    return null;
+}
+
+function writeDoubanJsonCache(prefix, key, data) {
+    try {
+        localStorage.setItem(prefix + key, JSON.stringify({ timestamp: Date.now(), data }));
+    } catch (e) {
+        // 存储满了就放弃缓存，不阻塞详情展示
+    }
+}
+
+function normalizeDoubanName(name) {
+    return String(name || '').replace(/[\s\p{P}]/gu, '').toLowerCase();
+}
+
+function normalizeDoubanDetail(json, kind) {
+    if (!json || !json.title) return null;
+    const rating = json.rating || {};
+    const rate = Number(rating.value);
+    const pickNames = list => (Array.isArray(list) ? list : []).map(item => item && item.name).filter(Boolean);
+    return {
+        id: String(json.id || ''),
+        kind: json.type || json.subtype || kind,
+        title: String(json.title),
+        originalTitle: json.original_title || '',
+        year: String(json.year || ''),
+        rate: Number.isFinite(rate) && rate > 0 ? rate : 0,
+        ratingCount: Number(rating.count) || 0,
+        genres: Array.isArray(json.genres) ? json.genres.filter(Boolean) : [],
+        countries: Array.isArray(json.countries) ? json.countries.filter(Boolean) : [],
+        durations: Array.isArray(json.durations) ? json.durations.filter(Boolean) : [],
+        intro: String(json.intro || '').trim(),
+        directors: pickNames(json.directors),
+        actors: pickNames(json.actors),
+        cover: json.cover_url || (json.pic && (json.pic.large || json.pic.normal)) || '',
+        episodesCount: Number(json.episodes_count) || 0,
+        aka: Array.isArray(json.aka) ? json.aka.filter(Boolean) : [],
+        languages: Array.isArray(json.languages) ? json.languages.filter(Boolean) : [],
+        pubdate: Array.isArray(json.pubdate) ? json.pubdate.filter(Boolean) : []
+    };
+}
+
+async function requestDoubanRexxar(url) {
+    if (!isTauriApp()) return null;
+    try {
+        const response = await tauriInvoke('make_http_request', {
+            options: {
+                url,
+                method: 'GET',
+                headers: {
+                    'User-Agent': DOUBAN_REXXAR_UA,
+                    'Referer': 'https://m.douban.com/',
+                    'Accept': 'application/json, text/plain, */*',
+                    'Accept-Language': 'zh-CN,zh;q=0.9',
+                    'X-Requested-With': 'XMLHttpRequest'
+                },
+                timeout_secs: 12
+            }
+        });
+        if (!response || response.status < 200 || response.status >= 300) return null;
+        return JSON.parse(response.body);
+    } catch (e) {
+        return null;
+    }
+}
+
+async function fetchDoubanSubjectDetail(kind, id) {
+    if (!kind || !id) return null;
+    const key = `${kind}:${id}`;
+    const cached = readDoubanJsonCache(DOUBAN_DETAIL_CACHE_PREFIX, key, DOUBAN_DETAIL_TTL_MS);
+    if (cached) return cached;
+    if (doubanDetailInflight.has(key)) return doubanDetailInflight.get(key);
+    const request = requestDoubanRexxar(`${DOUBAN_REXXAR_BASE}/${kind}/${id}`)
+        .then(json => {
+            const detail = normalizeDoubanDetail(json, kind);
+            if (detail) writeDoubanJsonCache(DOUBAN_DETAIL_CACHE_PREFIX, key, detail);
+            return detail;
+        })
+        .finally(() => doubanDetailInflight.delete(key));
+    doubanDetailInflight.set(key, request);
+    return request;
+}
+
+async function findDoubanSubject(title, year) {
+    const name = normalizeDoubanName(title);
+    if (!name) return null;
+    const cacheKey = `${name}|${year || ''}`;
+    const cached = readDoubanJsonCache(DOUBAN_MATCH_CACHE_PREFIX, cacheKey, DOUBAN_MATCH_TTL_MS);
+    if (cached) return cached;
+    const url = `${DOUBAN_NEW_SEARCH_API_BASE}?sort=U&range=0,10&tags=&start=0&q=${encodeURIComponent(title)}`;
+    let result;
+    try {
+        result = await fetchNewDoubanSearch({ urlToFetch: url });
+    } catch (e) {
+        return null;
+    }
+    const subjects = result && Array.isArray(result.subjects) ? result.subjects : [];
+    let best = null;
+    let bestScore = 0;
+    subjects.forEach(item => {
+        if (!item || !item.id) return;
+        const itemName = normalizeDoubanName(item.title);
+        if (!itemName) return;
+        let score = 0;
+        if (itemName === name) score = 100;
+        else if (itemName.startsWith(name) || name.startsWith(itemName)) score = 70;
+        else if (itemName.includes(name) || name.includes(itemName)) score = 50;
+        if (!score) return;
+        const itemYear = String(item.year || '').trim();
+        const targetYear = String(year || '').trim();
+        if (itemYear && targetYear) {
+            const diff = Math.abs(parseInt(itemYear, 10) - parseInt(targetYear, 10));
+            if (diff === 0) score += 30;
+            else if (diff === 1) score += 15;
+            else if (diff > 2) score -= 20;
+        } else if (!itemYear && targetYear) {
+            score -= 5;
+        }
+        const rate = Number(item.rate);
+        if (Number.isFinite(rate)) score += rate * 0.5;
+        if (score > bestScore) { bestScore = score; best = item; }
+    });
+    if (!best || bestScore < 50) return null;
+    const match = { id: String(best.id), title: String(best.title || ''), year: String(best.year || ''), rate: Number(best.rate) || 0 };
+    writeDoubanJsonCache(DOUBAN_MATCH_CACHE_PREFIX, cacheKey, match);
+    return match;
+}
+
+// 详情页富化入口：返回评分/简介/导演/主演等，拿不到返回 null（调用方回退采集站字段）
+async function fetchDoubanEnrichment(title, year, hintKind, episodeCount) {
+    const match = await findDoubanSubject(title, year);
+    if (!match) return null;
+    let kinds;
+    if (hintKind === 'tv' || hintKind === 'movie') kinds = [hintKind, hintKind === 'tv' ? 'movie' : 'tv'];
+    else if (Number(episodeCount) > 1) kinds = ['tv', 'movie'];
+    else kinds = ['movie', 'tv'];
+    for (const kind of kinds) {
+        const detail = await fetchDoubanSubjectDetail(kind, match.id);
+        if (detail) return Object.assign({}, detail, { matched: match });
+    }
+    return null;
+}

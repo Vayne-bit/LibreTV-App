@@ -455,7 +455,7 @@ function openSubscriptionPicker() {
 }
 
 function exportSourceListFromSettings() {
-    const content = subscriptionExport(customAPIs, 'LibreTV 源列表');
+    const content = subscriptionExport(customAPIs, '即看源列表');
     const download = () => {
         if (typeof saveStringAsFile !== 'function') {
             showToast('导出失败：当前环境不支持写文件', 'error');

@@ -33,6 +33,12 @@ function switchSourceRowHtml(item) {
     const active = item.source_code === switchSourceContext().sourceCode;
     const classes = ['switch-source-row'];
     if (active) classes.push('active');
+    const title = (typeof currentVideoTitle === 'string' ? currentVideoTitle : '') || switchSourceContext().title || '';
+    const health = typeof SwitchIntel !== 'undefined' && SwitchIntel
+        ? SwitchIntel.healthOf(item.source_code, { title, episodeIndex: currentSwitchEpisodeIndex() })
+        : null;
+    const cooling = !!(health && health.cooled);
+    if (cooling) classes.push('cooling');
     // 只显示真实探测到的结果，探测不到就不显示，避免误导
     const quality = item.resolution ? formatResolution(item.resolution.width, item.resolution.height) : '';
     const status = item.probe === 'ok'
@@ -44,6 +50,7 @@ function switchSourceRowHtml(item) {
     return `<button type="button" class="${classes.join(' ')}" data-switch-index="${item.index}">
         <span class="switch-source-name">${escapeHtml(item.source_name || item.source_code)}${active ? ' · 当前' : ''}</span>
         ${badge}
+        ${cooling ? '<em class="switch-source-cooling">冷却中</em>' : ''}
         <span class="switch-source-status">${escapeHtml(status)}</span>
         ${episodes}
     </button>`;
@@ -72,7 +79,20 @@ function renderSwitchSourceList() {
         const value = { ok: 0, pending: 1, fail: 2 }[item.probe];
         return typeof value === 'number' ? value : 3;
     };
-    const ordered = [...switchSourceState.items].sort((a, b) => rank(a) - rank(b) || a.ms - b.ms);
+    const title = (typeof currentVideoTitle === 'string' ? currentVideoTitle : '') || switchSourceContext().title || '';
+    const episode = currentSwitchEpisodeIndex();
+    const hasIntel = typeof SwitchIntel !== 'undefined' && SwitchIntel;
+    // 排序：探测状态 → 未冷却优先 → 健康分高优先 → 测速快优先
+    const ordered = [...switchSourceState.items].map(item => {
+        const health = hasIntel ? SwitchIntel.healthOf(item.source_code, { title, episodeIndex: episode }) : { cooled: false, rank: 0 };
+        return { item, cooled: !!health.cooled, rank: health.rank };
+    }).sort((a, b) => {
+        const probe = rank(a.item) - rank(b.item);
+        if (probe !== 0) return probe;
+        if (a.cooled !== b.cooled) return a.cooled ? 1 : -1;
+        if (b.rank !== a.rank) return b.rank - a.rank;
+        return (a.item.ms || 0) - (b.item.ms || 0);
+    }).map(entry => entry.item);
     list.innerHTML = ordered.map(switchSourceRowHtml).join('');
 }
 

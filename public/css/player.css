@@ -918,3 +918,36 @@ body.player-fullscreen {
         left: 0;
     }
 }
+
+/* ============ 大屏播放页新视觉（≥960px） ============ */
+@media (min-width: 960px) and (min-height: 560px) {
+    .watch-topbar { height: 60px; padding: 0 clamp(20px, 2.4vw, 36px); background: rgba(var(--bg-rgb), .86); backdrop-filter: blur(16px); border-bottom: 1px solid var(--border); }
+    .watch-topbar-title { font-size: 17px; font-weight: 600; }
+    .watch-layout { max-width: 1640px; width: 100%; margin: 0 auto; gap: 24px; padding: 18px clamp(20px, 2.4vw, 36px) 24px; }
+    .player-shell { border-radius: 16px; background: #000; box-shadow: 0 18px 46px rgba(0, 0, 0, .35); }
+    .watch-info { padding: 16px 4px 0; }
+    .watch-info-title { font-size: 24px; }
+    .watch-info-sub { color: var(--text-muted); font-size: 14px; }
+    .action-btn { border-radius: 999px; border: 1px solid var(--border); background: var(--surface-0); }
+    .action-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .watch-side { border-radius: 16px; border: 1px solid var(--border); background: var(--surface-0); }
+    .watch-tabs { padding: 4px 16px 0; gap: 22px; border-bottom: 1px solid var(--border); }
+    .watch-tabs button { height: 46px; font-size: 15px; }
+    .watch-tabs button.active { font-weight: 600; color: var(--text); }
+    .watch-tabs button.active::after { height: 3px; border-radius: 2px; background: var(--accent); }
+    .watch-tab-panel { padding: 14px 16px 18px; }
+    .episode-toolbar { padding-bottom: 10px; }
+    .episode-grid button { min-height: 42px; border-radius: 10px; }
+    .switch-source-modal { align-items: center; padding: 24px; }
+    .switch-source-box { border-radius: 18px; background: var(--surface-0); border: 1px solid var(--border); box-shadow: 0 24px 60px rgba(0, 0, 0, .45); }
+    .switch-source-row { border-radius: 12px; background: var(--surface); padding: 13px 14px; }
+    .switch-source-row:hover { border-color: var(--accent); }
+    .switch-source-row.active { border-color: var(--accent); background: var(--accent-soft); }
+}
+
+/* ============ 播放页：豆瓣评分行 + 换源冷却标记 ============ */
+.intro-rating { display: flex; align-items: baseline; gap: 8px; margin: 4px 0 8px; }
+.intro-rating b { font-size: 20px; font-weight: 800; color: var(--rating); line-height: 1; }
+.intro-rating span { font-size: 12px; color: var(--text-faint); }
+.switch-source-cooling { flex: 0 0 auto; padding: 1px 6px; border-radius: 999px; background: rgba(244, 189, 98, .16); color: var(--rating); font-size: 11px; font-style: normal; font-weight: 600; }
+.switch-source-row.cooling { opacity: .72; }
