@@ -768,7 +768,7 @@ button {
 }
 
 /* 继续观看：16:9 横图卡。没拿到豆瓣剧照时用模糊竖海报打底 + 完整竖海报兜底 */
-.continue-art { aspect-ratio: 16 / 9; background: #0a0a0e; }
+.continue-card .continue-art { aspect-ratio: 16 / 9; background: #0a0a0e; }
 .continue-art::before {
     content: '';
     position: absolute;
