@@ -27,6 +27,19 @@ function doubanCardHtml(subject) {
     });
 }
 
+// 热播榜卡片：左下角叠一个大序号，评分放在副标题里
+function rankCardHtml(subject, rank) {
+    const rate = subject.rate && subject.rate !== '0' ? subject.rate : '';
+    return `<button type="button" class="poster-card rank-card" data-card="douban" data-title="${escapeHtml(subject.title || '')}" title="${escapeHtml(subject.title || '')}">
+        <div class="poster-thumb">
+            ${posterImgHtml(subject.cover || '', subject.title || '')}
+            <span class="rank-no" aria-hidden="true">${rank}</span>
+        </div>
+        <div class="poster-title">${escapeHtml(subject.title || '')}</div>
+        <div class="poster-sub">${rate ? `<span class="rank-rate">${escapeHtml(rate)}</span> 豆瓣评分` : ''}</div>
+    </button>`;
+}
+
 function vodCardHtml(item, { showSource = false } = {}) {
     return posterCardHtml({
         title: item.vod_name || '',

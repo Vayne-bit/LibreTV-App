@@ -9,7 +9,11 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import app.jikan.tv.data.DoubanApi
+import app.jikan.tv.data.VodRepository
 import app.jikan.tv.model.DoubanItem
+import app.jikan.tv.model.HistoryEntry
+import app.jikan.tv.model.VodItem
+import app.jikan.tv.storage.Store
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.async
@@ -74,8 +78,17 @@ class HomeScreen(private val nav: Navigator) : Screen {
                 }
             }
             data.forEach { (_, items) -> Suggest.addAll(items.map { it.title }) }
-            renderHero(data.firstOrNull { it.first.title == "热门电影" }?.second.orEmpty())
+            val hotMovies = data.firstOrNull { it.first.title == "热门电影" }?.second.orEmpty()
+            val hotTvs = data.firstOrNull { it.first.title == "热门剧集" }?.second.orEmpty()
+            renderHero(hotMovies)
             rowsBox.removeAllViews()
+            addContinueRow()
+            val ranked = ArrayList<DoubanItem>()
+            for (i in 0 until 5) {
+                hotMovies.getOrNull(i)?.let { ranked.add(it) }
+                hotTvs.getOrNull(i)?.let { ranked.add(it) }
+            }
+            if (ranked.size >= 3) rowsBox.addView(section("热播榜", ranked, ranked = true))
             data.forEach { (row, items) ->
                 if (items.isNotEmpty()) rowsBox.addView(section(row.title, items))
             }
@@ -104,7 +117,7 @@ class HomeScreen(private val nav: Navigator) : Screen {
         info.addView(Widgets.text(ctx, "热门电影", 14f, Theme.accent, bold = true))
         info.addView(
             Widgets.text(ctx, item.title, 46f, Color.parseColor("#f4f1ea"), bold = true).apply {
-                typeface = Theme.serif()
+                typeface = Theme.display()
                 setPadding(0, Theme.px(ctx, 10f), 0, 0)
             }
         )
@@ -114,6 +127,22 @@ class HomeScreen(private val nav: Navigator) : Screen {
             info.addView(Widgets.text(ctx, meta, 15f, Color.parseColor("#B8FFFFFF")).apply {
                 setPadding(0, Theme.px(ctx, 10f), 0, 0)
             })
+        }
+        // 年份 · 地区 · 类型：豆瓣详情异步补齐，拿不到就不显示
+        val factsView = Widgets.text(ctx, "", 14f, Color.parseColor("#99FFFFFF"))
+        factsView.visibility = View.GONE
+        info.addView(factsView, LinearLayout.LayoutParams(-2, -2).apply { topMargin = Theme.px(ctx, 6f) })
+        val heroToken = heroTitle
+        scope.launch {
+            val detail = withContext(Dispatchers.IO) { DoubanApi.detail(item.id, "movie", 0) }
+            if (detail != null && heroTitle == heroToken) {
+                val facts = listOf(detail.year, detail.countries.firstOrNull().orEmpty(), detail.genres.take(2).joinToString(" / "))
+                    .filter { it.isNotBlank() }.joinToString(" · ")
+                if (facts.isNotBlank()) {
+                    factsView.text = facts
+                    factsView.visibility = View.VISIBLE
+                }
+            }
         }
         val actions = Widgets.row(ctx).apply { setPadding(0, Theme.px(ctx, 20f), 0, 0) }
         actions.addView(
@@ -128,7 +157,64 @@ class HomeScreen(private val nav: Navigator) : Screen {
         heroFrame.post { heroFrame.findViewWithTag<View>("home-play")?.requestFocus() }
     }
 
-    private fun section(title: String, items: List<DoubanItem>): View {
+    private fun addContinueRow() {
+        val entries = Store.history.sortedByDescending { it.updatedAt }.take(6)
+        if (entries.isEmpty()) return
+        val box = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, Theme.px(ctx, 22f), 0, 0)
+        }
+        box.addView(
+            Widgets.rowTitle(ctx, "继续观看"),
+            LinearLayout.LayoutParams(-1, -2).apply {
+                leftMargin = Theme.px(ctx, 56f)
+                rightMargin = Theme.px(ctx, 56f)
+            }
+        )
+        val track = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+        entries.forEach { entry ->
+            val percent = if (entry.durationMs > 0) ((entry.positionMs * 100) / entry.durationMs).toInt().coerceIn(0, 100) else 0
+            track.addView(
+                Widgets.landscapeCard(
+                    ctx = ctx,
+                    title = entry.title,
+                    subtitle = "第 ${entry.episodeIndex + 1} 集 · 已看 $percent%",
+                    cover = entry.cover,
+                    width = Theme.px(ctx, 236f)
+                ) { resumeHistory(entry) },
+                LinearLayout.LayoutParams(Theme.px(ctx, 244f), -2).apply { rightMargin = Theme.px(ctx, 10f) }
+            )
+        }
+        val horizontal = HorizontalScrollView(ctx).apply {
+            isHorizontalScrollBarEnabled = false
+            clipToPadding = false
+            addView(track)
+        }
+        box.addView(horizontal, LinearLayout.LayoutParams(-1, -2).apply {
+            leftMargin = Theme.px(ctx, 56f)
+            topMargin = Theme.px(ctx, 10f)
+        })
+        rowsBox.addView(box)
+    }
+
+    private fun resumeHistory(entry: HistoryEntry) {
+        val item = VodItem(
+            id = entry.vodId,
+            name = entry.title,
+            pic = entry.cover,
+            sourceKey = entry.sourceKey,
+            sourceName = entry.sourceName
+        )
+        scope.launch {
+            val detail = withContext(Dispatchers.IO) { VodRepository.detail(item) } ?: return@launch
+            if (detail.lines.isEmpty()) return@launch
+            val line = VodRepository.preferredLine(detail.lines)
+            val episode = entry.episodeIndex.coerceIn(0, (detail.lines[line].episodes.size - 1).coerceAtLeast(0))
+            nav.push(PlayerScreen(nav, detail, line, episode, entry.positionMs))
+        }
+    }
+
+    private fun section(title: String, items: List<DoubanItem>, ranked: Boolean = false): View {
         val box = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, Theme.px(ctx, 22f), 0, 0)
@@ -143,7 +229,7 @@ class HomeScreen(private val nav: Navigator) : Screen {
             }
         )
         val track = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
-        items.forEach { item ->
+        items.forEachIndexed { index, item ->
             track.addView(
                 Widgets.posterCard(
                     ctx = ctx,
@@ -152,6 +238,7 @@ class HomeScreen(private val nav: Navigator) : Screen {
                     cover = item.cover,
                     rating = item.rate,
                     badge = if (item.isNew) "新上线" else "",
+                    rank = if (ranked) index + 1 else 0,
                     width = Theme.px(ctx, 148f)
                 ) { search(item.title) },
                 LinearLayout.LayoutParams(Theme.px(ctx, 156f), -2).apply { rightMargin = Theme.px(ctx, 10f) }

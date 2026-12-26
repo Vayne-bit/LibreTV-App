@@ -151,7 +151,7 @@ class DetailScreen(
         val column = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
         column.addView(
             Widgets.text(ctx, data.name, 40f, Color.parseColor("#f4f1ea"), bold = true).apply {
-                typeface = Theme.serif()
+                typeface = Theme.display()
                 maxLines = 2
             }
         )

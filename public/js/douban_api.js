@@ -404,3 +404,63 @@ async function fetchDoubanEnrichment(title, year, hintKind, episodeCount) {
     }
     return null;
 }
+
+// ===== 豆瓣横版剧照（大屏首页 Hero / 详情页背景） =====
+// 竖版海报拉到宽屏会又糊又裁；和 PandaTv 一样从相册里挑横版剧照：
+// 宽 ≥600、比例 1.3–2.8，优先大的、接近 16:9 的。拿不到返回空串，调用方保持原样。
+const DOUBAN_BACKDROP_CACHE_PREFIX = 'douban_backdrop_v1:';
+const DOUBAN_BACKDROP_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const doubanBackdropInflight = new Map();
+
+function doubanStillUrl(raw) {
+    if (!raw) return '';
+    const full = String(raw).startsWith('//') ? `https:${raw}` : String(raw);
+    const match = full.match(/^https?:\/\/[^/]*doubanio\.com\/view\/photo\/[^/]+\/public\/(p\d+\.(?:jpe?g|png|webp))/i);
+    if (!match) return '';
+    // 相册接口返回的 qnmob3-sign 地址带签名会过期，统一换成 img3 的稳定地址
+    return `https://img3.doubanio.com/view/photo/l/public/${match[1]}`;
+}
+
+function pickDoubanBackdrop(photos) {
+    let best = '';
+    let bestFit = -Infinity;
+    (Array.isArray(photos) ? photos : []).forEach(photo => {
+        const image = photo && photo.image;
+        if (!image || image.is_animated) return;
+        ['large', 'raw'].forEach(size => {
+            const item = image[size];
+            if (!item) return;
+            const width = Number(item.width) || 0;
+            const height = Number(item.height) || 0;
+            if (!width || !height || width < 600) return;
+            const ratio = width / height;
+            if (ratio < 1.3 || ratio > 2.8) return;
+            const url = doubanStillUrl(item.url);
+            if (!url) return;
+            const fit = Math.min(width, 1920) - Math.abs(ratio - 16 / 9) * 200;
+            if (fit > bestFit) {
+                bestFit = fit;
+                best = url;
+            }
+        });
+    });
+    return best;
+}
+
+async function fetchDoubanBackdrop(kind, id) {
+    if (!kind || !id) return '';
+    const key = `${kind}:${id}`;
+    const cached = readDoubanJsonCache(DOUBAN_BACKDROP_CACHE_PREFIX, key, DOUBAN_BACKDROP_TTL_MS);
+    if (cached) return cached;
+    if (doubanBackdropInflight.has(key)) return doubanBackdropInflight.get(key);
+    const request = requestDoubanRexxar(`${DOUBAN_REXXAR_BASE}/${kind}/${id}/photos?count=16`)
+        .then(json => {
+            const url = pickDoubanBackdrop(json && json.photos);
+            if (url) writeDoubanJsonCache(DOUBAN_BACKDROP_CACHE_PREFIX, key, url);
+            return url;
+        })
+        .catch(() => '')
+        .finally(() => doubanBackdropInflight.delete(key));
+    doubanBackdropInflight.set(key, request);
+    return request;
+}

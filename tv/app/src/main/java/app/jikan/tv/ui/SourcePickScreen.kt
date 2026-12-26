@@ -37,7 +37,7 @@ class SourcePickScreen(
             Theme.px(ctx, 56f), Theme.px(ctx, 40f)
         )
         box.addView(Widgets.text(ctx, "给《${current.name}》换源", 28f, Theme.TEXT, bold = true).apply {
-            typeface = Theme.serif()
+            typeface = Theme.display()
         })
         box.addView(
             Widgets.text(

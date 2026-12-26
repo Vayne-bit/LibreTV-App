@@ -1,8 +1,8 @@
-# 即看 JikanTV
+# 即看TV JikanTV
 
-<p align="center"><img src="assets/brand/logo-mark.png" width="96" alt="即看 JikanTV"></p>
+<p align="center"><img src="assets/brand/logo-mark.png" width="96" alt="即看TV JikanTV"></p>
 
-即看（JikanTV）是免费、无内置广告的影视聚合搜索与播放应用，支持安卓手机、安卓平板、Windows 电脑和 Android TV，装上就能用，不需要部署服务器。
+即看TV（JikanTV）是免费、无内置广告的影视聚合搜索与播放应用，支持安卓手机、安卓平板、Windows 电脑和 Android TV，装上就能用，不需要部署服务器。
 
 本项目基于 [KeyRotate/LibreTV-App](https://github.com/KeyRotate/LibreTV-App)（[LibreSpark/LibreTV](https://github.com/LibreSpark/LibreTV) 的 Tauri 2 客户端版本）改造：换用 B 站风格的 ArtPlayer 播放器，修复全屏和封面加载问题，参考爱奇艺、B 站 App 重做了手机和大屏布局，并新增了 Android TV 原生客户端。
 
@@ -207,7 +207,7 @@ adb connect <电视 IP>:5555
 adb install -r JikanTV-TV_<版本>_android.apk
 ```
 
-部分固件断电后开发者面板会重置，需要重新打开。装好后桌面会出现「即看」的 banner 入口，也可以在「我的应用」里找到。
+部分固件断电后开发者面板会重置，需要重新打开。装好后桌面会出现「即看TV」的 banner 入口，也可以在「我的应用」里找到。
 
 **TCL 85Q6H（目标测试机型）**：MT9653 芯片、4 + 64GB、4K 120Hz。国产固件对第三方 APK 有安装限制，先用上面的开发者面板或 U 盘方式；装不上时确认已在系统里允许「未知来源」。
 

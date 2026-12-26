@@ -17,15 +17,16 @@ import kotlin.math.roundToInt
 // 焦点态统一为强调色描边 + 轻微放大，和 Web 大屏端保持同一套观感。
 object Theme {
     val BG = Color.parseColor("#070709")
-    val BG_ELEV = Color.parseColor("#0f0f13")
-    val SURFACE = Color.parseColor("#16161c")
-    val SURFACE_2 = Color.parseColor("#20202a")
-    val SURFACE_3 = Color.parseColor("#2b2b36")
-    val BORDER = Color.parseColor("#2c2c35")
-    val TEXT = Color.parseColor("#f4f1ea")
-    val TEXT_MUTED = Color.parseColor("#a29c92")
-    val TEXT_FAINT = Color.parseColor("#837d73")
+    val BG_ELEV = Color.parseColor("#0f0f14")
+    val SURFACE = Color.parseColor("#15151c")
+    val SURFACE_2 = Color.parseColor("#1e1e28")
+    val SURFACE_3 = Color.parseColor("#282833")
+    val BORDER = Color.parseColor("#2b2b36")
+    val TEXT = Color.parseColor("#f5f2ec")
+    val TEXT_MUTED = Color.parseColor("#a6a095")
+    val TEXT_FAINT = Color.parseColor("#857f75")
     val RATING = Color.parseColor("#f4bd62")
+    val RATING_ON_MEDIA = Color.parseColor("#f4bd62")
     val DANGER = Color.parseColor("#f87171")
 
     val accents = linkedMapOf(
@@ -68,9 +69,15 @@ object Theme {
         else -> 1f
     }
 
-    fun serif(): Typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+    // 和 Web 大屏一致：标题用真字重黑体，不再用 Android 衬线回退（不同盒子字重不一，显得廉价）
+    fun display(): Typeface = Typeface.create("sans-serif", Typeface.BOLD)
     fun sans(): Typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
     fun sansBold(): Typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+
+    fun solid(ctx: Context, color: Int, radius: Float = 0f): GradientDrawable = GradientDrawable().apply {
+        setColor(color)
+        cornerRadius = px(ctx, radius).toFloat()
+    }
 
     fun cardSelector(context: Context, radius: Float = 10f): StateListDrawable {
         val r = px(context, radius).toFloat()

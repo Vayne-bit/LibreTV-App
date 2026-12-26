@@ -4,8 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#070709">
-    <title>即看</title>
-    <meta name="description" content="即看（JikanTV）是一个免费的视频聚合搜索与播放工具，所有内容来自第三方公开接口。">
+    <title>即看TV</title>
+    <meta name="description" content="即看TV（JikanTV）是一个免费的视频聚合搜索与播放工具，所有内容来自第三方公开接口。">
     <link rel="icon" type="image/png" sizes="32x32" href="./image/favicon-32.png">
     <link rel="apple-touch-icon" href="./image/logo-192.png">
     <link rel="manifest" href="manifest.json">
@@ -16,9 +16,9 @@
 </head>
 <body class="app-body">
     <header id="topNav" class="top-nav" aria-label="主导航">
-        <a class="top-brand" href="#home" aria-label="即看首页">
+        <a class="top-brand" href="#home" aria-label="即看TV首页">
             <img src="image/logo-192.png" alt="" class="top-brand-logo">
-            <span class="top-brand-name">即看</span>
+            <span class="top-brand-name">即看TV</span>
         </a>
         <nav class="top-links" id="topNavLinks" aria-label="频道导航"></nav>
         <div class="top-search" role="search">
@@ -32,7 +32,7 @@
     </header>
 
     <nav id="sideRail" class="side-rail" aria-label="主导航">
-        <img src="image/logo-192.png" alt="即看" class="rail-logo">
+        <img src="image/logo-192.png" alt="即看TV" class="rail-logo">
         <button type="button" class="nav-item" data-page="home">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
             <span>首页</span>
@@ -56,7 +56,7 @@
         <section id="page-home" class="page hidden">
             <header class="page-header">
                 <div class="home-top">
-                    <div class="home-logo"><img src="image/logo-192.png" alt="">即看</div>
+                    <div class="home-logo"><img src="image/logo-192.png" alt="">即看TV</div>
                     <button type="button" class="search-pill" data-go="search">
                         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
                         <span id="searchPillText">搜索电影、剧集、动漫</span>
@@ -71,6 +71,7 @@
             <div id="homeRecommend">
                 <div id="homeBanner" class="banner hidden"></div>
                 <div id="homeContinue" class="hidden"></div>
+                <div id="homeRank" class="hidden"></div>
                 <div id="homeRows"></div>
                 <div id="doubanDisabledTip" class="empty-state hidden">
                     <p>首页推荐已关闭</p>
@@ -393,7 +394,7 @@
                     <div class="settings-card footer">
                         <div class="container">
                             <div>
-                                <p class="text-gray-500 text-sm">即看仅提供视频搜索服务，不存储、上传或分发任何视频内容，所有内容均来自第三方接口。</p>
+                                <p class="text-gray-500 text-sm">即看TV仅提供视频搜索服务，不存储、上传或分发任何视频内容，所有内容均来自第三方接口。</p>
                             </div>
                         </div>
                     </div>
@@ -452,8 +453,8 @@
         <div class="dialog">
             <h2>使用声明</h2>
             <div class="dialog-content">
-                <p>欢迎使用即看。在开始使用前，请您了解并同意以下条款：</p>
-                <p><strong>服务性质：</strong>即看仅提供视频搜索服务，不直接提供、存储或上传任何视频内容。所有搜索结果均来自第三方公开接口。</p>
+                <p>欢迎使用即看TV。在开始使用前，请您了解并同意以下条款：</p>
+                <p><strong>服务性质：</strong>即看TV仅提供视频搜索服务，不直接提供、存储或上传任何视频内容。所有搜索结果均来自第三方公开接口。</p>
                 <p><strong>用户责任：</strong>用户在使用本应用时，须遵守相关法律法规，不得利用搜索结果从事侵权行为，如下载、传播未经授权的作品等。</p>
                 <p><strong>广告风险提示：</strong>所有视频均来自第三方采集站，视频中出现的广告与本应用无关，请勿相信或点击视频中的任何广告内容，谨防上当受骗。</p>
             </div>

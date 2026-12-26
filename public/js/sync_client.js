@@ -446,7 +446,7 @@ function showSyncHelpDialog() {
                 <li>下载并登录坚果云客户端</li>
                 <li>打开<strong>设置</strong></li>
                 <li>进入<strong>第三方应用管理</strong></li>
-                <li>添加应用，名称随意（如 即看）</li>
+                <li>添加应用，名称随意（如 即看TV）</li>
                 <li>复制生成的应用密码，填到本页</li>
             </ol>
             <p class="settings-tip">坚果云官网：

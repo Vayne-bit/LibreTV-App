@@ -33,7 +33,7 @@ function updateEpisodeInfo() {
         const sourceName = new URLSearchParams(window.location.search).get('source') || getCurrentVideoInfo().sourceName || '';
         subtitle.textContent = [currentEpisodes.length > 1 ? label : '', sourceName].filter(Boolean).join(' · ');
     }
-    document.title = `${currentVideoTitle}${currentEpisodes.length > 1 ? ' ' + label : ''} - 即看`;
+    document.title = `${currentVideoTitle}${currentEpisodes.length > 1 ? ' ' + label : ''} - 即看TV`;
 }
 
 function updateButtonStates() {

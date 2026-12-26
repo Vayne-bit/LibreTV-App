@@ -20,7 +20,8 @@ const detailState = {
     sourceIndex: -1,
     sourcePicked: false,
     autoPicked: false,
-    douban: null
+    douban: null,
+    backdrop: ''
 };
 
 function getSourceDisplayName(sourceCode) {
@@ -238,7 +239,8 @@ function showDetailSources(items, title) {
         sourceIndex: -1,
         sourcePicked: false,
         autoPicked: false,
-        douban: null
+        douban: null,
+        backdrop: ''
     });
     renderDetailSkeleton(title);
     openDetailSheet();
@@ -316,13 +318,40 @@ async function loadDetailDouban(token, source) {
     }
     if (!data || token !== detailState.token) return;
     if (detailState.sourceIndex !== detailState.sources.indexOf(source)) return;
-    if (detailState.douban && detailState.douban.id === data.id) return;
+    if (detailState.douban && detailState.douban.id === data.id) {
+        loadDetailBackdrop(token, detailState.douban);
+        return;
+    }
     detailState.douban = data;
     const scroller = document.getElementById('modalContent');
     const scrollTop = scroller ? scroller.scrollTop : 0;
     renderDetailContent();
     renderDetailResolution();
     if (scroller) scroller.scrollTop = scrollTop;
+    loadDetailBackdrop(token, data);
+}
+
+// 大屏详情背景：只放豆瓣横版剧照（右侧 64% 宽 + 渐隐）；拿不到就不放背景，不把竖版海报放大铺满
+async function loadDetailBackdrop(token, data) {
+    if (!data || !data.id || detailState.backdrop) return;
+    if (typeof fetchDoubanBackdrop !== 'function' || typeof isWideLayout !== 'function' || !isWideLayout()) return;
+    const kind = data.kind === 'tv' ? 'tv' : 'movie';
+    let url = '';
+    try {
+        url = await fetchDoubanBackdrop(kind, data.id);
+    } catch (e) {
+        url = '';
+    }
+    if (!url || token !== detailState.token) return;
+    if (!detailState.douban || detailState.douban.id !== data.id) return;
+    const src = posterSrc(url, 'l');
+    if (!src) return;
+    detailState.backdrop = url;
+    const el = document.querySelector('#modalContent .detail-hero-bg');
+    if (el) {
+        el.style.backgroundImage = `url('${escapeHtml(src)}')`;
+        el.classList.add('has-backdrop');
+    }
 }
 
 function selectDetailSource(index) {
@@ -463,15 +492,14 @@ function renderDetailContent() {
     const rateHtml = douban && douban.rate > 0
         ? `<div class="detail-rating"><b>${douban.rate.toFixed(1)}</b><span>豆瓣评分${douban.ratingCount ? ` · ${douban.ratingCount} 人评价` : ''}</span></div>`
         : '';
-    const heroBgSrc = (douban && douban.cover) || video.vod_pic || '';
-    const heroBg = heroBgSrc ? posterSrc(heroBgSrc, 'l') : '';
+    const heroBg = detailState.backdrop ? posterSrc(detailState.backdrop, 'l') : '';
     const resumeIndex = detailState.watchedIndex >= 0 && detailState.watchedIndex < line.episodes.length ? detailState.watchedIndex : 0;
     const playLabel = detailState.watchedIndex >= 0 && line.episodes.length > 1
         ? `继续看 ${episodeDisplayName(line.episodes[resumeIndex], resumeIndex, line.episodes.length)}` : '立即播放';
 
     document.getElementById('modalContent').innerHTML = `
         <div class="detail-head">
-            ${heroBg ? `<div class="detail-hero-bg" style="background-image:url('${escapeHtml(heroBg)}')" aria-hidden="true"></div>` : ''}
+            <div class="detail-hero-bg${heroBg ? ' has-backdrop' : ''}"${heroBg ? ` style="background-image:url('${escapeHtml(heroBg)}')"` : ''} aria-hidden="true"></div>
             <div class="detail-poster">${posterImgHtml(video.vod_pic, detailState.title)}</div>
             <div class="detail-meta">
                 <div class="detail-title">${escapeHtml(detailState.title)}</div>

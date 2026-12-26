@@ -23,6 +23,17 @@ class PosterImageView(context: Context) : ImageView(context) {
     }
 }
 
+// 16:9 横图：用于「继续观看」卡片
+class WideImageView(context: Context) : ImageView(context) {
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val width = MeasureSpec.getSize(widthMeasureSpec)
+        super.onMeasure(
+            widthMeasureSpec,
+            MeasureSpec.makeMeasureSpec((width * 9 / 16), MeasureSpec.EXACTLY)
+        )
+    }
+}
+
 // 通用控件工厂：电视端不用 XML，全部代码建 View，尺寸统一走 Theme 缩放
 object Widgets {
     const val POSTER_W = 132f
@@ -100,16 +111,7 @@ object Widgets {
 
     fun rowTitle(ctx: Context, title: String, moreLabel: String? = null, onMore: (() -> Unit)? = null): View {
         val box = row(ctx)
-        val holder = row(ctx)
-        holder.addView(
-            View(ctx).apply { setBackgroundColor(Theme.accent) },
-            LinearLayout.LayoutParams(dp(ctx, 3f), dp(ctx, 18f))
-        )
-        holder.addView(
-            text(ctx, title, 20f, Theme.TEXT, bold = true),
-            LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(ctx, 10f) }
-        )
-        box.addView(holder)
+        box.addView(text(ctx, title, 21f, Theme.TEXT, bold = true).apply { letterSpacing = 0.01f })
         box.addView(View(ctx), LinearLayout.LayoutParams(0, 1, 1f))
         if (moreLabel != null && onMore != null) {
             val more = text(ctx, moreLabel, 13f, Theme.TEXT_MUTED).apply {
@@ -136,6 +138,7 @@ object Widgets {
         rating: String,
         badge: String,
         width: Int,
+        rank: Int = 0,
         onClick: () -> Unit
     ): View {
         val card = column(ctx).apply {
@@ -152,12 +155,14 @@ object Widgets {
             scaleType = ImageView.ScaleType.CENTER_CROP
             setBackgroundColor(Theme.SURFACE_2)
         }
+        // 圆角裁切，和 Web 端海报保持一致
+        Theme.roundedOutline(image, Theme.px(ctx, 10f).toFloat())
         // 高度交给 PosterImageView 按 2:3 自己算，父容器跟着 wrap_content
         thumb.addView(image, FrameLayout.LayoutParams(-1, -2))
         ImageLoader.load(cover, image)
         if (rating.isNotEmpty()) {
-            thumb.addView(text(ctx, rating, 13f, Theme.RATING, bold = true).apply {
-                setBackgroundColor(Color.parseColor("#99000000"))
+            thumb.addView(text(ctx, rating, 13f, Theme.RATING_ON_MEDIA, bold = true).apply {
+                background = Theme.solid(ctx, Color.parseColor("#99000000"), 6f)
                 setPadding(dp(ctx, 7f), dp(ctx, 2f), dp(ctx, 7f), dp(ctx, 2f))
             }, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply {
                 topMargin = dp(ctx, 6f)
@@ -171,7 +176,51 @@ object Widgets {
                 setBackgroundColor(Color.parseColor("#70000000"))
             }, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
         }
+        if (rank > 0) {
+            thumb.addView(text(ctx, rank.toString(), 42f, if (rank <= 3) Theme.RATING_ON_MEDIA else Theme.TEXT, bold = true).apply {
+                gravity = Gravity.BOTTOM or Gravity.START
+                setPadding(dp(ctx, 8f), 0, dp(ctx, 8f), dp(ctx, 2f))
+                setShadowLayer(dp(ctx, 6f).toFloat(), 0f, dp(ctx, 2f).toFloat(), Color.BLACK)
+            }, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START))
+        }
         card.addView(text(ctx, title, 14f, Theme.TEXT, maxLines = 2).apply {
+            setPadding(dp(ctx, 3f), dp(ctx, 8f), dp(ctx, 3f), 0)
+        })
+        if (subtitle.isNotEmpty()) {
+            card.addView(text(ctx, subtitle, 12f, Theme.TEXT_FAINT).apply {
+                setPadding(dp(ctx, 3f), dp(ctx, 3f), dp(ctx, 3f), 0)
+            })
+        }
+        return card
+    }
+
+    // 继续观看 16:9 横图卡（底下是标题 + 进度文字）
+    fun landscapeCard(
+        ctx: Context,
+        title: String,
+        subtitle: String,
+        cover: String,
+        width: Int,
+        onClick: () -> Unit
+    ): View {
+        val card = column(ctx).apply {
+            isFocusable = true
+            isFocusableInTouchMode = true
+            setPadding(dp(ctx, 4f), dp(ctx, 4f), dp(ctx, 4f), dp(ctx, 8f))
+            background = Theme.cardSelector(ctx, 12f)
+            setOnClickListener { onClick() }
+            Theme.attachFocusScale(this, 1.05f)
+        }
+        val thumb = FrameLayout(ctx)
+        card.addView(thumb, LinearLayout.LayoutParams(if (width > 0) width else -1, -2))
+        val image = WideImageView(ctx).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            setBackgroundColor(Theme.SURFACE_2)
+        }
+        Theme.roundedOutline(image, Theme.px(ctx, 10f).toFloat())
+        thumb.addView(image, FrameLayout.LayoutParams(-1, -2))
+        ImageLoader.load(cover, image)
+        card.addView(text(ctx, title, 14f, Theme.TEXT, maxLines = 1).apply {
             setPadding(dp(ctx, 3f), dp(ctx, 8f), dp(ctx, 3f), 0)
         })
         if (subtitle.isNotEmpty()) {

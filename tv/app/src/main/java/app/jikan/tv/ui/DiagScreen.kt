@@ -41,7 +41,7 @@ class DiagScreen(private val nav: Navigator) : Screen {
 
         val head = Widgets.row(ctx)
         head.addView(
-            Widgets.text(ctx, "诊断信息", 26f, Theme.TEXT, bold = true).apply { typeface = Theme.serif() }
+            Widgets.text(ctx, "诊断信息", 26f, Theme.TEXT, bold = true).apply { typeface = Theme.display() }
         )
         head.addView(View(ctx), LinearLayout.LayoutParams(0, 1, 1f))
         head.addView(Widgets.text(ctx, "把这一屏拍照发给开发者 · 返回键退出", 12f, Theme.TEXT_MUTED))
@@ -49,7 +49,7 @@ class DiagScreen(private val nav: Navigator) : Screen {
         column.addView(
             Widgets.text(
                 ctx,
-                "生成 ${Diag.clock()} · 即看 TV ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                "生成 ${Diag.clock()} · 即看TV ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
                 12f, Theme.TEXT_FAINT
             ).apply { setPadding(0, Theme.px(ctx, 4f), 0, 0) }
         )

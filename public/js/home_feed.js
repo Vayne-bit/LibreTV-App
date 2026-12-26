@@ -73,8 +73,12 @@ const homeState = {
     channelObserver: null,
     list: null,
     listObserver: null,
-    continueItems: []
+    continueItems: [],
+    continueToken: 0
 };
+
+// 本次会话里没匹配到豆瓣剧照的片名，避免每次回首页都重复请求
+const continueBackdropMisses = new Set();
 
 function isDoubanEnabled() {
     return localStorage.getItem('doubanEnabled') !== 'false';
@@ -120,6 +124,7 @@ function initHomeFeed() {
     homeState.initialized = true;
     renderChannelTabs();
     setupRowArrows(document.getElementById('homeRows'));
+    setupRowArrows(document.getElementById('homeRank'));
     setupContinueWatching();
     applyDoubanEnabledState();
 }
@@ -130,6 +135,7 @@ function applyDoubanEnabledState() {
     document.getElementById('doubanDisabledTip')?.classList.toggle('hidden', enabled);
     document.getElementById('channelTabs')?.classList.toggle('hidden', !enabled);
     document.getElementById('homeRows')?.classList.toggle('hidden', !enabled);
+    document.getElementById('homeRank')?.classList.toggle('hidden', !enabled || !document.querySelector('#homeRank .rank-card'));
     if (!enabled) {
         document.getElementById('homeBanner')?.classList.add('hidden');
         document.getElementById('homeChannel')?.classList.add('hidden');
@@ -147,6 +153,8 @@ function refreshHomeFeed() {
     if (homeState.rowsObserver) { homeState.rowsObserver.disconnect(); homeState.rowsObserver = null; }
     const banner = document.getElementById('homeBanner');
     if (banner) { banner.innerHTML = ''; banner.dataset.loaded = ''; }
+    const rank = document.getElementById('homeRank');
+    if (rank) { rank.innerHTML = ''; rank.dataset.loaded = ''; rank.classList.add('hidden'); }
     homeState.channels = {};
     applyDoubanEnabledState();
 }
@@ -243,10 +251,12 @@ function renderContinueWatching() {
     }
     // 点击时用这份快照，不再拿 DOM 下标回查（渲染后历史变了会播错片）
     homeState.continueItems = items;
+    const token = ++homeState.continueToken;
     container.classList.remove('hidden');
     const trackHtml = items.map((item, index) => {
         const percent = Math.min(100, Math.round((item.playbackPosition / item.duration) * 100));
-        return `<button type="button" class="poster-card continue-card" data-continue-index="${index}" aria-label="继续观看 ${escapeHtml(item.title || '')}">
+        const poster = item.cover && /^https?:\/\//i.test(item.cover) ? posterSrc(item.cover, 'm') : '';
+        return `<button type="button" class="poster-card continue-card" data-continue-index="${index}" aria-label="继续观看 ${escapeHtml(item.title || '')}" style="--continue-poster:url('${escapeHtml(poster)}')">
             <div class="poster-thumb continue-art">
                 ${posterImgHtml(item.cover || '', item.title || '')}
                 <span class="continue-play" aria-hidden="true">
@@ -264,6 +274,45 @@ function renderContinueWatching() {
         trackClass: 'continue-track',
         trackHtml
     });
+    hydrateContinueBackdrops(items, token);
+}
+
+// 继续观看改成 16:9 横图：按片名去豆瓣找剧照；找不到就保留模糊竖海报兜底
+async function hydrateContinueBackdrops(items, token) {
+    if (!isDoubanEnabled()) return;
+    if (typeof findDoubanSubject !== 'function' || typeof fetchDoubanBackdrop !== 'function') return;
+    for (let i = 0; i < items.length; i++) {
+        if (homeState.continueToken !== token) return;
+        const item = items[i];
+        const title = item.title || '';
+        if (!title || continueBackdropMisses.has(title)) continue;
+        try {
+            const match = await findDoubanSubject(title, '');
+            if (!match || homeState.continueToken !== token) {
+                if (!match) continueBackdropMisses.add(title);
+                continue;
+            }
+            const episodeCount = Array.isArray(item.episodes) ? item.episodes.length : 0;
+            let kind = episodeCount > 1 ? 'tv' : 'movie';
+            let url = await fetchDoubanBackdrop(kind, match.id);
+            if (!url) {
+                kind = kind === 'tv' ? 'movie' : 'tv';
+                url = await fetchDoubanBackdrop(kind, match.id);
+            }
+            if (!url) {
+                continueBackdropMisses.add(title);
+                continue;
+            }
+            if (homeState.continueToken !== token) continue;
+            const card = document.querySelector(`#homeContinue .continue-card[data-continue-index="${i}"]`);
+            if (!card) continue;
+            card.classList.add('has-backdrop');
+            card.style.setProperty('--continue-backdrop', `url("${posterSrc(url, 'l')}")`);
+            continueBackdropMisses.delete(title);
+        } catch (e) {
+            // 单条失败不影响其余卡片，保持竖海报兜底；下次再试
+        }
+    }
 }
 
 function setupContinueWatching() {
@@ -305,6 +354,7 @@ function renderRecommend() {
     rows.querySelectorAll('.feed-row').forEach(section => homeState.rowsObserver.observe(section));
 
     loadBanner();
+    loadRankRow();
 }
 
 async function loadHomeRow(section) {
@@ -347,8 +397,8 @@ async function loadBanner() {
     ]);
     const items = [];
     for (let i = 0; i < 4; i++) {
-        if (movies.subjects[i]) items.push({ ...movies.subjects[i], kind: '电影' });
-        if (tvs.subjects[i]) items.push({ ...tvs.subjects[i], kind: '剧集' });
+        if (movies.subjects[i]) items.push({ ...movies.subjects[i], kind: '电影', dbKind: 'movie' });
+        if (tvs.subjects[i]) items.push({ ...tvs.subjects[i], kind: '剧集', dbKind: 'tv' });
     }
     if (items.length === 0) { banner.dataset.loaded = ''; return; }
 
@@ -366,6 +416,7 @@ async function loadBanner() {
                         <span class="banner-tag">热门${item.kind}</span>
                         <div class="banner-title">${escapeHtml(item.title)}</div>
                         <div class="banner-meta">${rate ? `<b>${escapeHtml(rate)}</b>豆瓣评分` : (item.episodes_info ? escapeHtml(item.episodes_info) : '')}</div>
+                        <div class="banner-facts" hidden></div>
                         <span class="btn-primary banner-cta">
                             <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>
                             搜索播放
@@ -402,6 +453,88 @@ async function loadBanner() {
     banner.querySelector('.banner-nav.prev')?.addEventListener('click', () => goTo(-1));
     banner.querySelector('.banner-nav.next')?.addEventListener('click', () => goTo(1));
     startBannerTimer();
+    hydrateBannerBackdrops(items);
+    hydrateBannerFacts(items);
+}
+
+// Hero 补一行元信息：年份 · 地区 · 类型（豆瓣详情，24h 缓存）
+async function hydrateBannerFacts(items) {
+    if (!isDoubanEnabled() || typeof fetchDoubanSubjectDetail !== 'function') return;
+    const slides = document.querySelectorAll('#homeBanner .banner-slide');
+    for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        const slide = slides[i];
+        if (!slide || !item.dbKind || !item.id) continue;
+        try {
+            const detail = await fetchDoubanSubjectDetail(item.dbKind, String(item.id));
+            if (!detail) continue;
+            const facts = [detail.year, (detail.countries || [])[0], (detail.genres || []).slice(0, 2).join(' / ')]
+                .filter(Boolean).join(' · ');
+            if (!facts) continue;
+            const el = slide.querySelector('.banner-facts');
+            if (el) {
+                el.textContent = facts;
+                el.hidden = false;
+            }
+        } catch (e) {
+            // 拿不到就保持隐藏
+        }
+    }
+}
+
+// 热播榜：热门电影 + 热门剧集交错取前 10，卡片带大序号
+async function loadRankRow() {
+    const box = document.getElementById('homeRank');
+    if (!box || box.dataset.loaded || !isDoubanEnabled()) return;
+    box.dataset.loaded = '1';
+    const [movies, tvs] = await Promise.all([
+        fetchDoubanSubjects(oldDoubanUrl(HOME_ROWS[0], 0, 10)),
+        fetchDoubanSubjects(oldDoubanUrl(HOME_ROWS[1], 0, 10))
+    ]);
+    const items = [];
+    for (let i = 0; i < 5; i++) {
+        if (movies.subjects[i]) items.push({ ...movies.subjects[i], kind: '电影' });
+        if (tvs.subjects[i]) items.push({ ...tvs.subjects[i], kind: '剧集' });
+    }
+    if (items.length < 3) {
+        box.dataset.loaded = '';
+        return;
+    }
+    const trackHtml = items.map((item, i) => rankCardHtml(normalizeSubject(item), i + 1)).join('');
+    box.innerHTML = feedRowShellHtml({
+        title: '热播榜',
+        sectionClass: 'rank-row',
+        trackClass: 'rank-track',
+        moreKey: 'hot_movie',
+        trackHtml
+    });
+    box.classList.remove('hidden');
+}
+
+// 大屏 Hero：逐张补豆瓣横版剧照（PandaTv 同款思路）。拿不到就保留手机端的「模糊海报 + 右侧完整海报」兜底
+function hydrateBannerBackdrops(items) {
+    if (typeof fetchDoubanBackdrop !== 'function' || typeof isWideLayout !== 'function' || !isWideLayout()) return;
+    const slides = document.querySelectorAll('#homeBanner .banner-slide');
+    let cursor = 0;
+    const next = () => {
+        if (cursor >= items.length || cursor >= slides.length) return;
+        const index = cursor++;
+        const item = items[index];
+        const slide = slides[index];
+        if (!item || !item.dbKind || !item.id) { next(); return; }
+        fetchDoubanBackdrop(item.dbKind, String(item.id)).then(url => {
+            if (!url) return;
+            const src = posterSrc(url, 'l');
+            if (!src) return;
+            const img = new Image();
+            img.onload = () => {
+                slide.style.setProperty('--banner-backdrop', `url("${src}")`);
+                slide.classList.add('has-backdrop');
+            };
+            img.src = src;
+        }).catch(() => {}).finally(next);
+    };
+    next();
 }
 
 function startBannerTimer() {
@@ -439,13 +572,22 @@ function renderChannel(key) {
         <div class="filter-line" data-filter="${name}">
             ${options.map(o => `<button type="button" data-value="${escapeHtml(o.value)}" class="${o.value === current ? 'active' : ''}">${escapeHtml(o.label)}</button>`).join('')}
         </div>`;
+    const select = (name, label, options, current) => `
+        <label class="filter-select${current ? ' active' : ''}">
+            <span>${label}</span>
+            <select data-filter="${name}" aria-label="${label}">
+                ${options.map(o => `<option value="${escapeHtml(o.value)}"${o.value === current ? ' selected' : ''}>${escapeHtml(o.label)}</option>`).join('')}
+            </select>
+        </label>`;
     const all = [{ value: '', label: '全部' }];
-    document.getElementById('channelFilters').innerHTML = [
-        line('sort', CHANNEL_SORTS, state.sort),
-        line('genre', all.concat(channel.genres.map(g => ({ value: g, label: g }))), state.genre),
-        line('country', all.concat(CHANNEL_COUNTRIES.map(c => ({ value: c, label: c }))), state.country),
-        line('year', all.concat(channelYearOptions()), state.year)
-    ].join('');
+    // 两行：类型一行，地区/年份/排序收成三个紧凑下拉
+    document.getElementById('channelFilters').innerHTML = `
+        <div class="filter-row filter-genres">${line('genre', all.concat(channel.genres.map(g => ({ value: g, label: g }))), state.genre)}</div>
+        <div class="filter-row filter-selects">
+            ${select('country', '地区', all.concat(CHANNEL_COUNTRIES.map(c => ({ value: c, label: c }))), state.country)}
+            ${select('year', '年份', all.concat(channelYearOptions()), state.year)}
+            ${select('sort', '排序', CHANNEL_SORTS, state.sort)}
+        </div>`;
 
     const grid = document.getElementById('channelGrid');
     grid.innerHTML = state.items.map(s => doubanCardHtml(normalizeSubject(s))).join('');
@@ -532,17 +674,31 @@ function checkChannelSentinel() {
 function setupChannelFilters() {
     const filters = document.getElementById('channelFilters');
     if (!filters) return;
-    filters.addEventListener('click', (e) => {
-        const btn = e.target.closest('[data-value]');
-        const line = e.target.closest('[data-filter]');
-        if (!btn || !line) return;
+    const apply = (filter, value, el) => {
         const state = getChannelState(homeState.channel);
-        state[line.dataset.filter] = btn.dataset.value;
+        state[filter] = value;
         Object.assign(state, { start: 0, items: [], done: false, loading: false, mode: 'new' });
         state.token++;
-        line.querySelectorAll('[data-value]').forEach(b => b.classList.toggle('active', b === btn));
+        if (el) {
+            if (el.tagName === 'SELECT') {
+                el.closest('.filter-select')?.classList.toggle('active', !!value);
+            } else {
+                el.closest('.filter-line')?.querySelectorAll('[data-value]').forEach(b => b.classList.toggle('active', b === el));
+            }
+        }
         document.getElementById('channelGrid').innerHTML = '';
         loadChannelPage(homeState.channel);
+    };
+    filters.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-value]');
+        const line = e.target.closest('.filter-line[data-filter]');
+        if (!btn || !line) return;
+        apply(line.dataset.filter, btn.dataset.value, btn);
+    });
+    filters.addEventListener('change', (e) => {
+        const sel = e.target.closest('select[data-filter]');
+        if (!sel) return;
+        apply(sel.dataset.filter, sel.value, sel);
     });
 }
 

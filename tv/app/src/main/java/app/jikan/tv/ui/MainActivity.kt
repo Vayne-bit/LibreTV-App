@@ -98,7 +98,7 @@ class MainActivity : Activity(), Navigator {
             LinearLayout.LayoutParams(Theme.px(this, 34f), Theme.px(this, 34f))
         )
         brand.addView(
-            Widgets.text(this, "即看", 20f, Theme.TEXT, bold = true).apply {
+            Widgets.text(this, "即看TV", 20f, Theme.TEXT, bold = true).apply {
                 setPadding(Theme.px(this@MainActivity, 9f), 0, 0, 0)
             }
         )

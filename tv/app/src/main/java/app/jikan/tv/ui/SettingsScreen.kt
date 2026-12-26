@@ -37,7 +37,7 @@ class SettingsScreen(private val nav: Navigator) : Screen {
     private fun render() {
         column.removeAllViews()
         column.addView(
-            Widgets.text(ctx, "设置", 30f, Theme.TEXT, bold = true).apply { typeface = Theme.serif() }
+            Widgets.text(ctx, "设置", 30f, Theme.TEXT, bold = true).apply { typeface = Theme.display() }
         )
         column.addView(feedbackCard())
         column.addView(appearanceCard())
@@ -280,7 +280,7 @@ class SettingsScreen(private val nav: Navigator) : Screen {
     private fun aboutCard(): LinearLayout {
         val box = card("关于")
         box.addView(
-            Widgets.text(ctx, "即看 TV  " + BuildConfig.VERSION_NAME, 15f, Theme.TEXT).apply {
+            Widgets.text(ctx, "即看TV  " + BuildConfig.VERSION_NAME, 15f, Theme.TEXT).apply {
                 setPadding(0, Theme.px(ctx, 8f), 0, 0)
             }
         )

@@ -24,6 +24,11 @@ function getAndroidBridge() {
     return window.LibreTVAndroid || null;
 }
 
+// 大屏版式断点（和 app.css 的 960×560 保持一致）：只有大屏才需要横版剧照当背景
+function isWideLayout() {
+    return !!(window.matchMedia && window.matchMedia('(min-width: 960px) and (min-height: 560px)').matches);
+}
+
 // Tauri serves custom schemes as http://<scheme>.localhost on Windows/Android and <scheme>://localhost elsewhere.
 function imageProxyUrl(src) {
     if (!isTauriApp() || !src) return '';
@@ -48,11 +53,24 @@ function posterSrc(src, size = 's') {
     return src;
 }
 
-function posterImgHtml(src, alt, extraClass = '', size = 's') {
+function posterImgHtml(src, alt, extraClass = '', size = '') {
     const original = src && /^https?:\/\//i.test(src) ? src : '';
-    return `<img src="${escapeHtml(posterSrc(original, size))}" alt="${escapeHtml(alt)}" class="${extraClass}"
+    // 大屏卡片比手机大，豆瓣小图（s）放大会发虚，默认升一档到 m
+    const coverSize = size || (typeof isWideLayout === 'function' && isWideLayout() ? 'm' : 's');
+    return `<img src="${escapeHtml(posterSrc(original, coverSize))}" alt="${escapeHtml(alt)}" class="${extraClass}"
         data-poster="${escapeHtml(original)}" loading="lazy" decoding="async" referrerpolicy="no-referrer" draggable="false">`;
 }
+
+// 海报淡入：加载完成才显示，避免大图一截一截跳出来（CSS 里 .poster-thumb img 默认 opacity:0）
+document.addEventListener('load', (event) => {
+    const img = event.target;
+    if (img && img.tagName === 'IMG' && img.dataset && 'poster' in img.dataset) img.classList.add('poster-loaded');
+}, true);
+document.addEventListener('DOMContentLoaded', () => {
+    document.querySelectorAll('img[data-poster]').forEach(img => {
+        if (img.complete && img.naturalWidth > 0) img.classList.add('poster-loaded');
+    });
+});
 
 // Fallback chain for posters: direct -> image proxy -> local placeholder.
 document.addEventListener('error', (event) => {
@@ -69,6 +87,7 @@ document.addEventListener('error', (event) => {
         img.dataset.stage = 'placeholder';
         img.src = NO_COVER_IMAGE;
         img.classList.add('poster-missing');
+        img.classList.add('poster-loaded');
     }
 }, true);
 

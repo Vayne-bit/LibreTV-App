@@ -56,7 +56,7 @@ class SearchScreen(private val nav: Navigator, private val initialQuery: String 
 
         column.addView(
             Widgets.text(ctx, "搜索", 30f, Theme.TEXT, bold = true).apply {
-                typeface = Theme.serif()
+                typeface = Theme.display()
                 setPadding(Theme.px(ctx, 56f), 0, Theme.px(ctx, 56f), 0)
             }
         )

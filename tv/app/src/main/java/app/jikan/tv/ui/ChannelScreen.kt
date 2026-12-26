@@ -45,7 +45,7 @@ class ChannelScreen(private val nav: Navigator, private val channelKey: String) 
 
         column.addView(
             Widgets.text(ctx, config.label, 30f, Theme.TEXT, bold = true).apply {
-                typeface = Theme.serif()
+                typeface = Theme.display()
                 setPadding(Theme.px(ctx, 56f), 0, Theme.px(ctx, 56f), 0)
             }
         )

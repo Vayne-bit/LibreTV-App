@@ -36,7 +36,7 @@ class MeScreen(private val nav: Navigator) : Screen {
         }
         scroll.addView(column, FrameLayout.LayoutParams(-1, -2))
         column.addView(
-            Widgets.text(ctx, "我的", 30f, Theme.TEXT, bold = true).apply { typeface = Theme.serif() }
+            Widgets.text(ctx, "我的", 30f, Theme.TEXT, bold = true).apply { typeface = Theme.display() }
         )
         val tabs = Widgets.row(ctx).apply { setPadding(0, Theme.px(ctx, 14f), 0, Theme.px(ctx, 6f)) }
         tabs.addView(
