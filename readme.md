@@ -28,14 +28,12 @@
 
 ## 界面预览
 
-> 截图整理中：手机端、大屏端、Android TV 的界面截图放在 [docs/screenshots](docs/screenshots)，补好后把下面注释里的表格打开即可。
-
-<!--
 | Android 手机 | 大屏 / Windows | Android TV |
 |---|---|---|
 | ![手机首页](docs/screenshots/home-mobile.png) | ![大屏首页](docs/screenshots/home-desktop.png) | ![TV 首页](docs/screenshots/tv-home.png) |
 | ![手机播放](docs/screenshots/player-mobile.png) | ![大屏详情](docs/screenshots/detail-desktop.png) | ![TV 诊断信息](docs/screenshots/tv-diagnostic.png) |
--->
+
+更多截图（手机搜索、手机详情与选集、TV 详情）见 [docs/screenshots](docs/screenshots)。
 
 ## 下载安装
 
