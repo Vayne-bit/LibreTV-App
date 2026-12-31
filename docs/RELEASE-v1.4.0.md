@@ -52,8 +52,8 @@
 | 平台 | 安装版 | 免安装 / 其它 |
 |---|---|---|
 | Windows x64（推荐） | [JikanTV_1.4.0_x64-setup.exe](https://github.com/Vayne-bit/LibreTV-App/releases/download/v1.4.0/JikanTV_1.4.0_x64-setup.exe) | [便携版 zip](https://github.com/Vayne-bit/LibreTV-App/releases/download/v1.4.0/JikanTV_1.4.0_windows_portable.zip) · [MSI](https://github.com/Vayne-bit/LibreTV-App/releases/download/v1.4.0/JikanTV_1.4.0_x64_zh-CN.msi) |
-| Android 手机 / 平板（7.0+） | [JikanTV_1.4.0_android_universal.apk](https://github.com/Vayne-bit/LibreTV-App/releases/download/v1.4.0/JikanTV_1.4.0_android_universal.apk) | 一个包通用所有设备 |
-| Android TV（5.0+） | [JikanTV-TV_1.4.0_android.apk](https://github.com/Vayne-bit/LibreTV-App/releases/download/v1.4.0/JikanTV-TV_1.4.0_android.apk) | 遥控器操作，安装见 README「Android TV 使用说明」 |
+| Android 手机 / 平板（7.0+） | [JikanTV_1.4.0_android_universal.apk](https://github.com/Vayne-bit/LibreTV-App/releases/download/v1.4.0/JikanTV_1.4.0_android_universal.apk) | 一个包通用所有设备(平板+安卓手机) |
+| Android TV（5.0+） | [JikanTV-TV_1.4.0_android.apk](https://github.com/Vayne-bit/LibreTV-App/releases/download/v1.4.0/JikanTV-TV_1.4.0_android.apk) | 遥控器操作(安卓电视)，安装见 README「Android TV 使用说明」 |
 
 - 旧版可以直接覆盖安装，观看历史、收藏和设置都会保留。
 - Windows 首次运行可能提示「未知发布者」或被安全软件拦安装器，处理办法见 README 的「安装时的安全提示」，也可以直接下便携版解压运行。
